@@ -135,6 +135,7 @@ interface DisturbanceRow {
   tws: string | null;
   temuanLapangan: string | null;
   temuanDetail: string | null; // TEMUAN TINDAK LANJUT PRIMARY
+  phase: string | null; // PHASE FAULT, e.g. "R-N"
   followUpItems: DisturbanceFollowUpItem[];
 }
 
@@ -220,6 +221,7 @@ function normalizeRow(row: Record<string, string>): DisturbanceRow | null {
     tws: requireText(row["TWS"]),
     temuanLapangan: requireText(row["TEMUAN LAPANGAN"]),
     temuanDetail: requireText(row["TEMUAN TINDAK LANJUT PRIMARY"]),
+    phase: requireText(row["PHASE FAULT"]),
     followUpItems: parseFollowUpItems(row),
   };
 }
@@ -450,6 +452,7 @@ function buildCategoryAggregates(rows: DisturbanceRow[]): DisturbanceCategoryRes
     tws: r.tws,
     temuanLapangan: r.temuanLapangan,
     temuanDetail: r.temuanDetail,
+    phase: r.phase,
     followUpItems: r.followUpItems,
   }));
 

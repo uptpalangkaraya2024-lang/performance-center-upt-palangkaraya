@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ChevronLeft, ChevronRight, Maximize2, Minus, Printer, RotateCcw, TrendingDown, TrendingUp, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, FileDown, Maximize2, Minus, Printer, RotateCcw, TrendingDown, TrendingUp, X } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -21,6 +21,8 @@ import {
 } from "recharts";
 
 import { Button } from "@/components/ui/button";
+import { DisturbanceReportPreview } from "@/components/disturbances/disturbance-report-preview";
+import type { DisturbanceReportInput } from "@/lib/disturbance-report-pptx";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
@@ -1253,6 +1255,27 @@ export function DisturbancePresentationView({
       ),
     [categories, monthLabel, year],
   );
+  // "Unduh PPT Laporan" opens a review of the generated slides first; the
+  // .pptx download and "Simpan PDF" both happen from that preview.
+  const [reportInput, setReportInput] = useState<DisturbanceReportInput | null>(null);
+  const openReportPreview = useCallback(() => {
+    setReportInput({
+      year,
+      monthIndex0,
+      calendarDays: combinedCalendarDays,
+      summary: combinedCalendarSummary,
+      counts: [
+        { label: "Gangguan Transmisi (TRIP)", value: kindCountFor("Transmisi", "Trip") },
+        { label: "Gangguan Transmisi (AR)", value: kindCountFor("Transmisi", "AR Sukses") },
+        { label: "Gangguan Trafo 150 kV", value: totalByCategory.find((c) => c.label === "Trafo HV")?.total ?? 0 },
+        { label: "Gangguan Trafo 20 kV", value: totalByCategory.find((c) => c.label === "Trafo LV")?.total ?? 0 },
+      ],
+      events: resumeEvents,
+      transmisi,
+      trafoHv,
+      trafoLv,
+    });
+  }, [year, monthIndex0, combinedCalendarDays, combinedCalendarSummary, kindCountFor, totalByCategory, resumeEvents, transmisi, trafoHv, trafoLv]);
   const resumeRowsPerSlide = useResumeRowsPerSlide();
   const [resumeDetail, setResumeDetail] = useState<{ list: DisturbanceResumeEvent[]; index: number } | null>(null);
   const openResumeDetail = useCallback(
@@ -2202,6 +2225,10 @@ export function DisturbancePresentationView({
         ) : null}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={openReportPreview}>
+            <FileDown className="size-3.5" />
+            Unduh PPT Laporan
+          </Button>
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()}>
             <Printer className="size-3.5" />
             Cetak / Simpan PDF
@@ -2276,6 +2303,7 @@ export function DisturbancePresentationView({
       ) : null}
 
       <ResumeDetailDialog detail={resumeDetail} onChange={setResumeDetail} />
+      <DisturbanceReportPreview input={reportInput} onClose={() => setReportInput(null)} />
     </div>
   );
 }

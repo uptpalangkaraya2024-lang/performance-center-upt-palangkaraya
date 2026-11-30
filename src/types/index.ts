@@ -172,6 +172,8 @@ export interface DisturbanceBayEventRecord {
   temuanLapangan: string | null;
   /** TEMUAN TINDAK LANJUT PRIMARY — what was found there, free text. */
   temuanDetail: string | null;
+  /** PHASE FAULT — faulted phases, e.g. "R-N", "R-T-N". */
+  phase: string | null;
   /** TINDAK LANJUT 1-5 PRMRY / SCDRY with their own done checkbox
    *  (STATUS TINDAK LANJUT n PRMRY / STTS TNDKLNJT n SCDRY), blanks dropped. */
   followUpItems: DisturbanceFollowUpItem[];
