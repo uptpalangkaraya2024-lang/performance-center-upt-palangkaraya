@@ -143,6 +143,7 @@ function ShapeEl({ el, k }: { el: Extract<ReportElement, { kind: "shape" }>; k: 
         boxSizing: "border-box",
         background: fillColor(o.fill),
         border: bw ? `${bw}px solid #${o.line?.color}` : undefined,
+        boxShadow: o.shadow ? `0 ${((o.shadow.offset ?? 2) / 72) * k}px ${((o.shadow.blur ?? 4) / 72) * k * 1.5}px rgba(31,59,87,${o.shadow.opacity ?? 0.15})` : undefined,
         borderRadius: el.shape === "ellipse" ? "50%" : el.shape === "roundRect" ? (o.rectRadius ?? 0.1) * k : 0,
       }}
     />
@@ -152,6 +153,9 @@ function ShapeEl({ el, k }: { el: Extract<ReportElement, { kind: "shape" }>; k: 
 function TableEl({ el, k }: { el: Extract<ReportElement, { kind: "table" }>; k: number }) {
   const o = el.opts;
   const rowH = (i: number) => (Array.isArray(o.rowH) ? o.rowH[i] : o.rowH);
+  // Table-level margin is [top, right, bottom, left] in inches (PptxGenJS default 0.05/0.1).
+  const m = (o as { margin?: unknown }).margin;
+  const cellPad = Array.isArray(m) ? m.map((v: number) => `${v * k}px`).join(" ") : `${0.05 * k}px ${0.1 * k}px`;
   return (
     <table
       style={{
@@ -185,7 +189,7 @@ function TableEl({ el, k }: { el: Extract<ReportElement, { kind: "table" }>; k: 
                   style={{
                     background: fillColor(co.fill),
                     border,
-                    padding: `${0.05 * k}px ${0.1 * k}px`,
+                    padding: cellPad,
                     verticalAlign: co.valign === "middle" ? "middle" : co.valign === "bottom" ? "bottom" : "top",
                     overflow: "hidden",
                   }}

@@ -23,6 +23,7 @@ export interface ReportOpts {
   fill?: { color?: string } | string;
   line?: { color?: string; width?: number };
   rectRadius?: number;
+  shadow?: { blur?: number; offset?: number; color?: string; opacity?: number };
   path?: string;
   colW?: number[];
   rowH?: number | number[];

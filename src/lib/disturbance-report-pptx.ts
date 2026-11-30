@@ -46,8 +46,6 @@ const TEAL = "0E7C86";
 const TEAL_BRIGHT = "29B0C3";
 const GREEN_HEAD = "70AD47";
 const RED_HEAD = "C00000";
-const ROW_FILL = "F2F2F2";
-const BORDER = { type: "solid" as const, pt: 0.75, color: "7F7F7F" };
 
 const IMG = {
   coverBg: "/report/cover-bg.jpg",
@@ -119,33 +117,50 @@ function addContentChrome(s: Slide, title: string) {
   s.addText(title, { x: 1.0, y: 0.82, w: 11.4, h: 0.5, fontFace: FONT, fontSize: 24, color: TEAL });
 }
 
-function headerCells(labels: string[], fill: string, fontSize = 12): Cell[] {
+const THIN = { type: "solid" as const, pt: 0.5, color: "DCE6EA" };
+const NO_BORDER = { type: "none" as const };
+const CELL_MARGIN: [number, number, number, number] = [0.03, 0.08, 0.03, 0.08];
+
+function headerCells(labels: string[], fill: string, fontSize = 11): Cell[] {
   return labels.map((text) => ({
     text,
-    options: { bold: true, color: "FFFFFF", fill: { color: fill }, align: "center", valign: "middle", fontSize, border: BORDER },
+    options: { bold: true, color: "FFFFFF", fill: { color: fill }, align: "center", valign: "middle", fontSize, border: NO_BORDER },
   }));
 }
 
 function bodyCell(text: string, extra: PptxGenJS.TableCellProps = {}): Cell {
   return {
     text,
-    options: { fontSize: 11, valign: "middle", fill: { color: ROW_FILL }, border: BORDER, align: "center", ...extra },
+    options: { fontSize: 11, color: "1F3B57", valign: "middle", fill: { color: "FFFFFF" }, border: THIN, align: "center", ...extra },
   };
 }
 
-function pptCell(e: DisturbanceResumeEvent, fill = ROW_FILL): Cell {
+function pptCell(e: DisturbanceResumeEvent, fill = "FFFFFF"): Cell {
   if (e.pptUrl) {
     return {
-      text: [{ text: "link", options: { hyperlink: { url: e.pptUrl }, color: "0563C1", underline: { style: "sng" } } }],
-      options: { fontSize: 11, valign: "middle", align: "center", fill: { color: fill }, border: BORDER },
+      text: [{ text: "link", options: { hyperlink: { url: e.pptUrl }, color: "0563C1", underline: { style: "sng" }, bold: true } }],
+      options: { fontSize: 11, valign: "middle", align: "center", fill: { color: fill }, border: THIN },
     };
   }
-  if (e.pptName) return bodyCell("Ada", { color: "2E7D32", fill: { color: fill } });
-  return bodyCell("Belum", { color: "C00000", bold: true, fill: { color: fill } });
+  if (e.pptName) return bodyCell("Ada", { color: "1B8E4B", bold: true, fill: { color: fill } });
+  return bodyCell("Belum", { color: "C62828", bold: true, fill: { color: fill } });
 }
 
 function nihilRow(colspan: number, text: string): Cell[] {
-  return [bodyCell(text, { colspan, italic: true, color: "595959" })];
+  return [bodyCell(text, { colspan, italic: true, color: "5B6B7A" })];
+}
+
+/** Small rounded chip, e.g. "13 kejadian" next to a card title. */
+function chip(pptx: PptxGenJS, s: Slide, x: number, y: number, w: number, text: string, fill: string, color: string) {
+  s.addShape(pptx.ShapeType.roundRect, { x, y, w, h: 0.3, fill: { color: fill }, line: { color: fill }, rectRadius: 0.15 });
+  s.addText(text, { x, y, w, h: 0.3, fontFace: FONT, fontSize: 10, bold: true, color, align: "center", valign: "middle", margin: 0 });
+}
+
+function pptChips(pptx: PptxGenJS, s: Slide, events: DisturbanceResumeEvent[], right: number, y: number) {
+  const done = events.filter((e) => e.pptUrl || e.pptName).length;
+  const complete = done === events.length;
+  chip(pptx, s, right - 1.75, y, 1.75, `PPT ${done}/${events.length} lengkap`, complete ? "E3F4EA" : "FDECEC", complete ? "1B8E4B" : "C62828");
+  chip(pptx, s, right - 3.05, y, 1.2, `${events.length} kejadian`, "E6F4F6", TEAL);
 }
 
 // ---------------------------------------------------------------- slides
@@ -178,77 +193,67 @@ function hariGangguanSlide(pptx: PptxGenJS, input: DisturbanceReportInput, month
   const pct = (v: number | null) => (v === null ? "-" : `${Math.round(v * 100)}%`);
   const periode = `Selama periode 1 ${monthLabel} — ${summary.daysInMonth} ${monthLabel} terdapat`;
 
-  // Left panel
-  s.addShape(pptx.ShapeType.roundRect, {
-    x: 0.7,
-    y: 1.75,
-    w: 5.9,
-    h: 4.95,
-    fill: { color: "F7F7F7" },
-    line: { color: "D9D9D9" },
-    rectRadius: 0.3,
-  });
-  s.addShape(pptx.ShapeType.rect, { x: 2.35, y: 1.5, w: 2.6, h: 0.5, fill: { color: "1A9AA8" }, line: { color: "1A9AA8" } });
-  s.addText(monthUpper, { x: 2.35, y: 1.5, w: 2.6, h: 0.5, align: "center", valign: "middle", fontFace: FONT, fontSize: 20, color: "FFFFFF" });
+  // ---- left card: hari nihil / hari gangguan + jumlah per jenis
+  const L = { x: 0.6, y: 1.4, w: 5.95, h: 5.3 };
+  card(pptx, s, L.x, L.y, L.w, L.h);
+  cardTitle(pptx, s, `Ringkasan ${monthUpper} ${input.year}`, L.x, L.y, L.w);
 
-  const block = (y: number, label: string, value: number, fill: string, text: string) => {
-    s.addText(label, { x: 0.95, y, w: 3.8, h: 0.42, fontFace: FONT, fontSize: 16, bold: true, color: TEAL });
-    s.addText(String(value), {
-      x: 5.25,
-      y: y - 0.05,
-      w: 1.05,
-      h: 0.52,
-      align: "center",
-      valign: "middle",
-      fontFace: FONT,
-      fontSize: 20,
-      bold: true,
-      color: "111111",
-      fill: { color: fill },
-      line: { color: "7F7F7F", width: 0.75 },
-    });
-    s.addText(text, { x: 1.1, y: y + 0.5, w: 5.2, h: 0.5, fontFace: FONT, fontSize: 11, color: "222222", valign: "top" });
+  const stat = (y: number, label: string, value: number, accent: string, tint: string, text: string) => {
+    s.addShape(pptx.ShapeType.roundRect, { x: L.x + 0.2, y, w: L.w - 0.4, h: 1.05, fill: { color: tint }, line: { color: tint }, rectRadius: 0.08 });
+    s.addShape(pptx.ShapeType.rect, { x: L.x + 0.2, y, w: 0.07, h: 1.05, fill: { color: accent }, line: { color: accent } });
+    s.addText(label, { x: L.x + 0.4, y: y + 0.08, w: 3.6, h: 0.35, fontFace: FONT, fontSize: 14, bold: true, color: INK, margin: 0, valign: "middle" });
+    s.addText(text, { x: L.x + 0.4, y: y + 0.45, w: 3.85, h: 0.55, fontFace: FONT, fontSize: 10, color: MUTED, margin: 0, valign: "top" });
+    s.addText(String(value), { x: L.x + L.w - 1.55, y: y + 0.05, w: 1.25, h: 0.95, fontFace: FONT, fontSize: 34, bold: true, color: accent, align: "center", valign: "middle", margin: 0 });
   };
-  block(
-    2.2,
+  stat(
+    L.y + 0.55,
     "Hari Nihil Gangguan",
     summary.daysWithoutDisturbance,
-    "FFFFFF",
+    "1A9AA8",
+    "EEF7F8",
     `${periode} ${summary.daysWithoutDisturbance} hari (${pct(summary.percentWithoutDisturbance)}) tanpa ada gangguan transmisi dan trafo`,
   );
-  block(
-    3.3,
+  stat(
+    L.y + 1.7,
     "Hari dengan Gangguan",
     summary.daysWithDisturbance,
-    "FFFF00",
+    "D4A100",
+    "FFF8DC",
     `${periode} ${summary.daysWithDisturbance} hari (${pct(summary.percentWithDisturbance)}) dengan gangguan transmisi dan trafo`,
   );
-  s.addText(
-    input.counts.map((c) => ({
-      text: `${String(c.value).padStart(2, "0")}    Kali ${c.label}`,
-      options: { breakLine: true },
-    })),
-    { x: 1.1, y: 4.45, w: 5.3, h: 2.1, fontFace: FONT, fontSize: 15, bold: true, color: TEAL, valign: "top", paraSpaceAfter: 4 },
-  );
+  // proportion bar nihil vs gangguan
+  const barY = L.y + 2.9;
+  const barW = L.w - 0.4;
+  const nihilShare = summary.daysInMonth > 0 ? summary.daysWithoutDisturbance / summary.daysInMonth : 0;
+  s.addShape(pptx.ShapeType.roundRect, { x: L.x + 0.2, y: barY, w: barW, h: 0.16, fill: { color: "FFE066" }, line: { color: "FFE066" }, rectRadius: 0.08 });
+  if (nihilShare > 0) {
+    s.addShape(pptx.ShapeType.roundRect, { x: L.x + 0.2, y: barY, w: barW * nihilShare, h: 0.16, fill: { color: "1A9AA8" }, line: { color: "1A9AA8" }, rectRadius: 0.08 });
+  }
 
-  // Calendar (Sunday first, like the template)
-  const calX = 7.0;
-  const calY = 1.75;
-  const colW = 5.95 / 7;
-  const rowH = 0.5;
+  const listY = L.y + 3.25;
+  input.counts.forEach((c, i) => {
+    const y = listY + i * 0.47;
+    s.addShape(pptx.ShapeType.roundRect, { x: L.x + 0.2, y, w: 0.62, h: 0.38, fill: { color: c.value > 0 ? TEAL : "E6EEF0" }, line: { color: c.value > 0 ? TEAL : "E6EEF0" }, rectRadius: 0.08 });
+    s.addText(String(c.value).padStart(2, "0"), { x: L.x + 0.2, y, w: 0.62, h: 0.38, fontFace: FONT, fontSize: 14, bold: true, color: c.value > 0 ? "FFFFFF" : MUTED, align: "center", valign: "middle", margin: 0 });
+    s.addText(`Kali ${c.label}`, { x: L.x + 0.95, y, w: L.w - 1.2, h: 0.38, fontFace: FONT, fontSize: 13.5, bold: true, color: INK, valign: "middle", margin: 0 });
+  });
+
+  // ---- right card: calendar (Sunday first, like the template)
+  const R = { x: 6.8, y: 1.4, w: 5.95, h: 5.3 };
+  card(pptx, s, R.x, R.y, R.w, R.h);
+  cardTitle(pptx, s, `Kalender Gangguan ${monthUpper}`, R.x, R.y, R.w);
+  const calX = R.x + 0.2;
+  const calY = R.y + 0.55;
+  const colW = (R.w - 0.4) / 7;
+  const headH = 0.4;
   const first = new Date(Number(input.year), input.monthIndex0, 1).getDay();
   const weeks = Math.ceil((first + input.calendarDays.length) / 7);
+  const rowH = Math.min(0.62, (R.h - 0.55 - headH - 0.65) / weeks);
   const isTrip = (d: CombinedCalendarDay) => d.byCategory.some((c) => c.byKind.some((k) => k.kind === "Trip" && k.count > 0));
   const rows: Cell[][] = [
-    [
-      {
-        text: monthUpper,
-        options: { colspan: 7, bold: true, color: "FFFFFF", fill: { color: "1A9AA8" }, align: "center", valign: "middle", fontSize: 16, border: BORDER },
-      },
-    ],
-    ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((d) => ({
+    ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((d, i) => ({
       text: d,
-      options: { bold: true, fill: { color: "BFE7EC" }, align: "center", valign: "middle", fontSize: 13, border: BORDER },
+      options: { bold: true, color: "FFFFFF", fill: { color: i === 0 ? "C0504D" : "1A9AA8" }, align: "center", valign: "middle", fontSize: 12, border: NO_BORDER },
     })),
   ];
   const tripCircles: { col: number; row: number }[] = [];
@@ -258,39 +263,41 @@ function hariGangguanSlide(pptx: PptxGenJS, input: DisturbanceReportInput, month
       const idx = w * 7 + c - first;
       const day = input.calendarDays[idx];
       if (!day) {
-        row.push({ text: "", options: { fill: { color: "FFFFFF" }, border: BORDER } });
+        row.push({ text: "", options: { fill: { color: "F7FAFB" }, border: THIN } });
         continue;
       }
       if (isTrip(day)) tripCircles.push({ col: c, row: w });
       row.push({
         text: String(day.day),
         options: {
-          fill: { color: day.total > 0 ? "FFFF00" : "FFFFFF" },
+          fill: { color: day.total > 0 ? "FFE066" : "FFFFFF" },
+          color: c === 0 && day.total === 0 ? "C62828" : INK,
+          bold: day.total > 0,
           align: "center",
           valign: "middle",
           fontSize: 14,
-          border: BORDER,
+          border: THIN,
         },
       });
     }
     rows.push(row);
   }
-  s.addTable(rows, { x: calX, y: calY, w: colW * 7, colW: Array(7).fill(colW), rowH: Array(rows.length).fill(rowH), fontFace: FONT });
+  s.addTable(rows, { x: calX, y: calY, w: colW * 7, colW: Array(7).fill(colW), rowH: [headH, ...Array(weeks).fill(rowH)], fontFace: FONT });
   for (const t of tripCircles) {
-    const d = 0.42;
+    const d = Math.min(0.44, rowH - 0.08);
     s.addShape(pptx.ShapeType.ellipse, {
       x: calX + t.col * colW + (colW - d) / 2,
-      y: calY + (2 + t.row) * rowH + (rowH - d) / 2,
+      y: calY + headH + t.row * rowH + (rowH - d) / 2,
       w: d,
       h: d,
       line: { color: "E00000", width: 2 },
     });
   }
-  const legendY = calY + (2 + weeks) * rowH + 0.2;
-  s.addShape(pptx.ShapeType.rect, { x: calX, y: legendY + 0.05, w: 0.3, h: 0.3, fill: { color: "FFFF00" }, line: { color: "7F7F7F" } });
-  s.addText("Hari gangguan", { x: calX + 0.4, y: legendY, w: 1.8, h: 0.4, fontFace: FONT, fontSize: 12, bold: true });
-  s.addShape(pptx.ShapeType.ellipse, { x: calX + 2.3, y: legendY + 0.03, w: 0.34, h: 0.34, line: { color: "E00000", width: 2 } });
-  s.addText("TRIP", { x: calX + 2.75, y: legendY, w: 1, h: 0.4, fontFace: FONT, fontSize: 12, bold: true });
+  const legendY = calY + headH + weeks * rowH + 0.22;
+  s.addShape(pptx.ShapeType.roundRect, { x: calX, y: legendY + 0.06, w: 0.3, h: 0.26, fill: { color: "FFE066" }, line: { color: "D4A100" }, rectRadius: 0.05 });
+  s.addText("Hari gangguan", { x: calX + 0.4, y: legendY, w: 1.8, h: 0.38, fontFace: FONT, fontSize: 11, bold: true, color: INK, margin: 0, valign: "middle" });
+  s.addShape(pptx.ShapeType.ellipse, { x: calX + 2.2, y: legendY + 0.03, w: 0.32, h: 0.32, line: { color: "E00000", width: 2 } });
+  s.addText("TRIP", { x: calX + 2.62, y: legendY, w: 1, h: 0.38, fontFace: FONT, fontSize: 11, bold: true, color: INK, margin: 0, valign: "middle" });
 }
 
 function recloseLikeSlides(pptx: PptxGenJS, title: string, events: DisturbanceResumeEvent[], nihilText: string) {
@@ -298,26 +305,36 @@ function recloseLikeSlides(pptx: PptxGenJS, title: string, events: DisturbanceRe
   pages.forEach((page, p) => {
     const s = pptx.addSlide();
     addContentChrome(s, pages.length > 1 ? `${title} (${p + 1}/${pages.length})` : title);
+    const rowH = 0.32;
+    const rowsN = Math.max(1, page.length) + 1;
+    const C = { x: 0.6, y: 1.4, w: 12.15, h: 0.62 + rowH * rowsN + 0.2 };
+    card(pptx, s, C.x, C.y, C.w, C.h);
+    cardTitle(pptx, s, "Daftar Gangguan Reclose", C.x, C.y, C.w, GREEN_HEAD);
+    if (events.length > 0) pptChips(pptx, s, events, C.x + C.w - 0.2, C.y + 0.13);
     const header = headerCells(["No.", "Tanggal", "Jam", "ULTG", "Nama Bay", "Penyebab", "Kondisi", "PPT"], GREEN_HEAD);
     const body = page.length
-      ? page.map((e, i) => [
-          bodyCell(String(p * 13 + i + 1)),
-          bodyCell(formatDate(e.dateISO)),
-          bodyCell(e.tripTime ?? "-"),
-          bodyCell(e.ultg),
-          bodyCell(e.bay, { fontSize: 10 }),
-          bodyCell(e.cause),
-          bodyCell(kondisiOf(e), { fontSize: 10 }),
-          pptCell(e),
-        ])
+      ? page.map((e, i) => {
+          const fill = { color: i % 2 === 0 ? "FFFFFF" : "F2F8EF" };
+          return [
+            bodyCell(String(p * 13 + i + 1), { fill, color: MUTED }),
+            bodyCell(formatDate(e.dateISO), { fill }),
+            bodyCell(e.tripTime ?? "-", { fill, color: MUTED }),
+            bodyCell(e.ultg, { fill, fontSize: 10 }),
+            bodyCell(e.bay, { fill, fontSize: 10, bold: true }),
+            bodyCell(e.cause, { fill }),
+            bodyCell(kondisiOf(e), { fill, fontSize: 10 }),
+            pptCell(e, fill.color),
+          ];
+        })
       : [nihilRow(8, nihilText)];
     s.addTable([header, ...body], {
-      x: 0.95,
-      y: 1.45,
-      w: 11.75,
-      colW: [0.55, 1.25, 0.8, 1.95, 2.9, 1.3, 2.1, 0.9],
-      rowH: 0.37,
+      x: C.x + 0.2,
+      y: C.y + 0.58,
+      w: C.w - 0.4,
+      colW: [0.55, 1.2, 0.75, 1.95, 2.95, 1.3, 2.1, 0.95],
+      rowH,
       fontFace: FONT,
+      margin: CELL_MARGIN,
     });
   });
 }
@@ -327,55 +344,99 @@ function tripSlides(pptx: PptxGenJS, title: string, banner: string, events: Dist
   pages.forEach((page, p) => {
     const s = pptx.addSlide();
     addContentChrome(s, pages.length > 1 ? `${title} (${p + 1}/${pages.length})` : title);
-    const bannerRow: Cell[] = [
-      {
-        text: banner,
-        options: { colspan: 8, bold: true, color: "FFFFFF", fill: { color: RED_HEAD }, align: "center", valign: "middle", fontSize: 14, border: BORDER },
-      },
-    ];
-    const header = ["No.", "Tanggal", "Jam", "ULTG", "Nama Bay", "Keterangan", "Kondisi", "PPT"].map(
-      (text): Cell => ({
-        text,
-        options: { fill: { color: "F4CCCC" }, align: "center", valign: "middle", fontSize: 12, border: BORDER },
-      }),
-    );
+    const rowH = 0.42;
+    const rowsN = Math.max(1, page.length) + 1;
+    const C = { x: 0.6, y: 1.4, w: 12.15, h: 0.62 + rowH * rowsN + 0.2 };
+    card(pptx, s, C.x, C.y, C.w, C.h);
+    cardTitle(pptx, s, banner, C.x, C.y, C.w, RED_HEAD);
+    if (events.length > 0) pptChips(pptx, s, events, C.x + C.w - 0.2, C.y + 0.13);
+    const header = headerCells(["No.", "Tanggal", "Jam", "ULTG", "Nama Bay", "Keterangan", "Kondisi", "PPT"], "C62828");
     const body = page.length
-      ? page.map((e, i) => [
-          bodyCell(String(p * 10 + i + 1), { fill: { color: "FFFFFF" } }),
-          bodyCell(formatDate(e.dateISO), { fill: { color: "FFFFFF" } }),
-          bodyCell(e.tripTime ?? "-", { fill: { color: "FFFFFF" } }),
-          bodyCell(e.ultg, { fill: { color: "FFFFFF" } }),
-          bodyCell(e.bay, { fontSize: 10, fill: { color: "FFFFFF" } }),
-          bodyCell([e.cause, e.indikasi].filter(Boolean).join(" — "), { fontSize: 9, align: "left", fill: { color: "FFFFFF" } }),
-          bodyCell(kondisiOf(e), { fontSize: 10, fill: { color: "FFFFFF" } }),
-          pptCell(e, "FFFFFF"),
-        ])
+      ? page.map((e, i) => {
+          const fill = { color: i % 2 === 0 ? "FFFFFF" : "FDF3F3" };
+          return [
+            bodyCell(String(p * 10 + i + 1), { fill, color: MUTED }),
+            bodyCell(formatDate(e.dateISO), { fill }),
+            bodyCell(e.tripTime ?? "-", { fill, color: MUTED }),
+            bodyCell(e.ultg, { fill, fontSize: 10 }),
+            bodyCell(e.bay, { fill, fontSize: 10, bold: true }),
+            bodyCell([e.cause, e.indikasi].filter(Boolean).join(" — "), { fill, fontSize: 9.5, align: "left" }),
+            bodyCell(kondisiOf(e), { fill, fontSize: 10 }),
+            pptCell(e, fill.color),
+          ];
+        })
       : [nihilRow(8, "Nihil — tidak ada gangguan trip pada bulan ini")];
-    s.addTable([bannerRow, header, ...body], {
-      x: 0.95,
-      y: 1.45,
-      w: 11.75,
-      colW: [0.5, 1.15, 0.7, 1.75, 2.45, 2.55, 1.85, 0.8],
-      rowH: 0.4,
+    s.addTable([header, ...body], {
+      x: C.x + 0.2,
+      y: C.y + 0.58,
+      w: C.w - 0.4,
+      colW: [0.5, 1.15, 0.7, 1.75, 2.45, 2.6, 1.85, 0.75],
+      rowH,
       fontFace: FONT,
+      margin: CELL_MARGIN,
     });
   });
 }
 
+/** Rough row height (in) of a fault-locator row, from its longest cell. */
+function locatorRowHeight(e: DisturbanceResumeEvent): number {
+  const temuan = [e.temuanLapangan ? shortLocation(e.temuanLapangan) : null, e.temuanDetail].filter(Boolean).join("\n");
+  const temuanLines = (temuan || "-").split("\n").reduce((a, l) => a + Math.max(1, Math.ceil(l.length / 80)), 0);
+  const bayLines = Math.ceil(e.bay.length / 22);
+  const vaisalaLines = Math.ceil(towerNumbers(e.vaisala).length / 14) + 1;
+  return Math.max(temuanLines, bayLines, vaisalaLines, 2) * 0.16 + 0.04;
+}
+
 function faultLocatorSlides(pptx: PptxGenJS, events: DisturbanceResumeEvent[], monthUpper: string, year: string) {
   const list = events.filter((e) => e.category === "Transmisi" && (e.vaisala || e.smde || e.tws || e.temuanLapangan));
-  const pages = chunk(list, 6);
+  // Pages are filled by estimated height so long "temuan" text never runs
+  // off the slide.
+  const available = 6.65 - 1.4 - 0.58 - 0.45;
+  const pages: DisturbanceResumeEvent[][] = [];
+  let cur: DisturbanceResumeEvent[] = [];
+  let used = 0;
+  for (const e of list) {
+    const h = locatorRowHeight(e);
+    if (cur.length > 0 && used + h > available) {
+      pages.push(cur);
+      cur = [];
+      used = 0;
+    }
+    cur.push(e);
+    used += h;
+  }
+  pages.push(cur);
+  let offset = 0;
   pages.forEach((page, p) => {
     const s = pptx.addSlide();
     const title = `EVALUASI FAULT LOCATOR ${monthUpper} ${year}`;
     addContentChrome(s, pages.length > 1 ? `${title} (${p + 1}/${pages.length})` : title);
+    const C = { x: 0.6, y: 1.4, w: 12.15, h: 6.7 - 1.4 };
+    card(pptx, s, C.x, C.y, C.w, C.h);
+    cardTitle(pptx, s, "SMDE / TWS / Vaisala vs Temuan Lapangan", C.x, C.y, C.w);
+    // legend in the card header
+    s.addShape(pptx.ShapeType.roundRect, { x: C.x + C.w - 5.6, y: C.y + 0.16, w: 0.3, h: 0.22, fill: { color: "C6EFCE" }, line: { color: "1B8E4B" }, rectRadius: 0.04 });
+    s.addText("Metode paling mendekati temuan lapangan (selisih dalam jumlah tower)", {
+      x: C.x + C.w - 5.2,
+      y: C.y + 0.1,
+      w: 5.0,
+      h: 0.34,
+      fontFace: FONT,
+      fontSize: 10,
+      color: MUTED,
+      valign: "middle",
+      margin: 0,
+    });
     const header = headerCells(
       ["No.", "Tanggal Gangguan", "Nama Bay", "Fasa", "SMDE (Tower)", "TWS (Tower)", "VAISALA (Tower)", "Temuan Lapangan"],
-      TEAL_BRIGHT,
-      11,
+      "1A9AA8",
+      10.5,
     );
+    const start = offset;
+    offset += page.length;
     const body = page.length
       ? page.map((e, i) => {
+          const fill = { color: i % 2 === 0 ? "FFFFFF" : "F3F8F9" };
           const rank = rankFaultLocators(e);
           const loc = (label: string, raw: string | null): Cell => {
             const m = rank.find((r) => r.label === label);
@@ -383,55 +444,79 @@ function faultLocatorSlides(pptx: PptxGenJS, events: DisturbanceResumeEvent[], m
             const gap = m && m.distance !== null ? `\n(${gapLabel(m.distance)})` : "";
             return bodyCell(text + gap, {
               fontSize: 10,
-              ...(m?.closest ? { fill: { color: "C6EFCE" }, color: "006100", bold: true } : {}),
+              fill,
+              ...(m?.closest ? { fill: { color: "C6EFCE" }, color: "0B6B33", bold: true } : {}),
             });
           };
           const temuan = [e.temuanLapangan ? shortLocation(e.temuanLapangan) : null, e.temuanDetail].filter(Boolean).join("\n");
           return [
-            bodyCell(String(p * 6 + i + 1)),
-            bodyCell(formatDate(e.dateISO), { fontSize: 10 }),
-            bodyCell(e.bay, { fontSize: 10 }),
-            bodyCell(e.phase ?? "-", { fontSize: 10 }),
+            bodyCell(String(start + i + 1), { fill, color: MUTED }),
+            bodyCell(formatDate(e.dateISO), { fontSize: 10, fill }),
+            bodyCell(e.bay, { fontSize: 10, fill, bold: true }),
+            bodyCell(e.phase ?? "-", { fontSize: 10, fill }),
             loc("SMDE/DE", e.smde),
             loc("TWS", e.tws),
             loc("Vaisala", e.vaisala),
-            bodyCell(temuan || "Belum ada temuan", { fontSize: 9, align: "left" }),
+            bodyCell(temuan || "Belum ada temuan", { fontSize: 9, align: "left", fill }),
           ];
         })
       : [nihilRow(8, "Belum ada data fault locator / temuan lapangan transmisi bulan ini")];
     s.addTable([header, ...body], {
-      x: 0.55,
-      y: 1.45,
-      w: 12.3,
-      colW: [0.45, 1.05, 2.0, 0.65, 1.15, 1.15, 1.3, 4.55],
+      x: C.x + 0.2,
+      y: C.y + 0.58,
+      w: C.w - 0.4,
+      colW: [0.45, 1.0, 1.95, 0.6, 1.1, 1.1, 1.3, 4.25],
       fontFace: FONT,
-    });
-    s.addShape(pptx.ShapeType.rect, { x: 1.05, y: 6.98, w: 0.3, h: 0.22, fill: { color: "C6EFCE" }, line: { color: "006100" } });
-    s.addText("Metode paling mendekati temuan lapangan (selisih dalam jumlah tower)", {
-      x: 1.45,
-      y: 6.91,
-      w: 8,
-      h: 0.35,
-      fontFace: FONT,
-      fontSize: 10,
-      color: "404040",
+      margin: CELL_MARGIN,
     });
   });
+}
+
+
+const CARD_LINE = "D3E4E8";
+const INK = "1F3B57";
+const MUTED = "5B6B7A";
+const PREV_COLOR = "7C93B8";
+const CUR_COLOR = "F28C28";
+const UP_COLOR = "C62828";
+const DOWN_COLOR = "1B8E4B";
+
+function card(pptx: PptxGenJS, s: Slide, x: number, y: number, w: number, h: number) {
+  s.addShape(pptx.ShapeType.roundRect, {
+    x,
+    y,
+    w,
+    h,
+    fill: { color: "FFFFFF" },
+    line: { color: CARD_LINE, width: 0.75 },
+    rectRadius: 0.12,
+    shadow: { type: "outer", blur: 6, offset: 2, angle: 90, color: "1F3B57", opacity: 0.12 },
+  });
+}
+
+function cardTitle(pptx: PptxGenJS, s: Slide, text: string, x: number, y: number, w: number, accent = TEAL_BRIGHT) {
+  s.addShape(pptx.ShapeType.rect, { x: x + 0.2, y: y + 0.14, w: 0.06, h: 0.26, fill: { color: accent }, line: { color: accent } });
+  s.addText(text, { x: x + 0.32, y: y + 0.08, w: w - 0.5, h: 0.38, fontFace: FONT, fontSize: 13, bold: true, color: INK, valign: "middle", margin: 0 });
+}
+
+/** "▼ 10%" green when fewer disturbances, "▲ 26%" red when more. */
+function changeLabel(prev: number, cur: number): { text: string; color: string } {
+  if (prev === cur) return { text: "= tetap", color: MUTED };
+  if (prev === 0) return { text: "▲ baru", color: UP_COLOR };
+  const pct = Math.round(Math.abs((cur - prev) / prev) * 100);
+  return cur > prev ? { text: `▲ ${pct}%`, color: UP_COLOR } : { text: `▼ ${pct}%`, color: DOWN_COLOR };
 }
 
 function paretoSlide(pptx: PptxGenJS, input: DisturbanceReportInput, monthLabel: string, cfg: ParetoConfig) {
   const s = pptx.addSlide();
   const year = input.year;
   const prev = String(Number(year) - 1);
-  const monthUpper = monthLabel.toUpperCase();
+  const monthShort = monthLabel.slice(0, 3);
   addContentChrome(s, `PARETO GANGGUAN ${cfg.subject.toUpperCase()} ${prev} & ${year}`);
-
   const months = input.monthIndex0 + 1;
   const single = cfg.single === true;
-  const cx = single ? 1.3 : 0.9;
-  const cw = single ? 10.8 : 7.2;
-  const ch = single ? 2.75 : 2.25;
-  const chart = (title: string, data: DisturbanceMonthlyYearPoint[], y: number) => {
+
+  const chart = (title: string, data: DisturbanceMonthlyYearPoint[], x: number, y: number, w: number, h: number) => {
     const points = buildCumulativeByYear(data, [prev, year]).slice(0, months);
     const labels = points.map((p) => String(p.month));
     const max = Math.max(1, ...points.flatMap((p) => [Number(p[prev] ?? 0), Number(p[year] ?? 0)]));
@@ -439,109 +524,188 @@ function paretoSlide(pptx: PptxGenJS, input: DisturbanceReportInput, monthLabel:
     const pow = 10 ** Math.floor(Math.log10(rough));
     const m = rough / pow;
     const unit = Math.max(1, (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * pow);
-    s.addText(title, { x: cx, y, w: cw, h: 0.35, align: "center", fontFace: FONT, fontSize: 15, bold: true, color: "1F4E79" });
+    card(pptx, s, x, y, w, h);
+    cardTitle(pptx, s, title, x, y, w);
+    const last = (yr: string) => Number(points[points.length - 1]?.[yr] ?? 0);
+    s.addText(
+      [
+        { text: `${prev}: `, options: { color: MUTED } },
+        { text: String(last(prev)), options: { bold: true, color: PREV_COLOR } },
+        { text: `    ${year}: `, options: { color: MUTED } },
+        { text: String(last(year)), options: { bold: true, color: CUR_COLOR } },
+      ],
+      { x: x + w - 2.6, y: y + 0.1, w: 2.4, h: 0.34, fontFace: FONT, fontSize: 11, align: "right", valign: "middle", margin: 0 },
+    );
     s.addChart(
       pptx.ChartType.line,
       [prev, year].map((yr) => ({ name: yr, labels, values: points.map((p) => Number(p[yr] ?? 0)) })),
       {
-        x: cx,
-        y: y + 0.35,
-        w: cw,
-        h: ch,
-        fill: "FFFFFF",
-        chartColors: ["2F3E9E", "F28C28"],
-        lineSize: 2,
+        x: x + 0.1,
+        y: y + 0.48,
+        w: w - 0.2,
+        h: h - 0.55,
+        chartColors: [PREV_COLOR, CUR_COLOR],
+        lineSize: 2.5,
         lineDataSymbol: "circle",
         lineDataSymbolSize: 6,
         showLegend: true,
         legendPos: "b",
         legendFontSize: 9,
+        legendColor: MUTED,
         showValue: true,
         dataLabelFontSize: 8,
+        dataLabelColor: "404040",
         dataLabelPosition: "t",
         catAxisLabelFontSize: 9,
+        catAxisLabelColor: MUTED,
+        catAxisLineColor: "C9D6DC",
         valAxisLabelFontSize: 9,
+        valAxisLabelColor: MUTED,
+        valAxisLineShow: false,
         valAxisMinVal: 0,
         valAxisMajorUnit: unit,
         valAxisLabelFormatCode: "0",
-        valGridLine: { color: "E5E5E5", size: 0.5 },
+        valGridLine: { color: "EDF2F4", size: 0.5 },
       },
     );
   };
-  cfg.charts.forEach((c, i) => chart(c.title, c.data, i === 0 ? 1.4 : 4.15));
 
-  const items = cfg.events.map((e) => ({
-    category: e.cause.toUpperCase(),
-    year: e.year,
-    dateISO: e.dateISO,
-  }));
-  const rows = buildYoyCompareRows(items, year, prev, months);
-  const tbl = single ? { x: 4.3, y: 4.6, w: 5.6, titleH: 0.4, maxRows: 6 } : { x: 8.4, y: 1.4, w: 4.55, titleH: 0.65, maxRows: 9 };
-  s.addText(`Perbandingan Frekuensi Gangguan ${cfg.subject}${single ? " " : "\n"}${prev} s.d. ${monthUpper} & ${year} s.d. ${monthUpper}`, {
-    x: single ? 1.0 : tbl.x,
-    y: tbl.y,
-    w: single ? 11.3 : tbl.w,
-    h: tbl.titleH,
-    align: "center",
-    fontFace: FONT,
-    fontSize: 13,
-    bold: true,
-    color: "1F4E79",
-  });
-  const head = ["Kategori", prev, year, "Perubahan %"].map(
-    (text): Cell => ({ text, options: { bold: true, align: "center", fontSize: 11, border: { type: "none" } } }),
+  // ---- charts
+  if (single) {
+    chart(cfg.charts[0].title, cfg.charts[0].data, 0.6, 1.4, 12.15, 2.85);
+  } else {
+    cfg.charts.forEach((c, i) => chart(c.title, c.data, 0.6, i === 0 ? 1.4 : 4.1, 7.55, i === 0 ? 2.55 : 2.6));
+  }
+
+  // ---- comparison table
+  const counted = cfg.events.filter((e) => Number(e.dateISO.slice(5, 7)) <= months);
+  const rows = buildYoyCompareRows(
+    counted.map((e) => ({ category: e.cause, year: e.year, dateISO: e.dateISO })),
+    year,
+    prev,
+    months,
   );
-  const body: Cell[][] = rows.length
-    ? rows.map((r) => {
-        let change: Cell;
-        if (r.previous === r.current) change = { text: "0% (tetap)", options: { color: "404040" } };
-        else if (r.previous === 0) change = { text: "Baru ↑", options: { color: "C00000", bold: true } };
-        else {
-          const pct = Math.abs((r.current - r.previous) / r.previous) * 100;
-          const up = r.current > r.previous;
-          change = { text: `${pct.toFixed(0)}% ${up ? "↑" : "↓"}`, options: { color: up ? "C00000" : "00A651", bold: true } };
-        }
+  const maxRows = single ? 5 : 8;
+  const shown = rows.slice(0, rows.length > maxRows ? maxRows - 1 : maxRows);
+  const rest = rows.slice(shown.length);
+  if (rest.length > 0) {
+    shown.push({
+      category: `Lainnya (${rest.length})`,
+      previous: rest.reduce((a, r) => a + r.previous, 0),
+      current: rest.reduce((a, r) => a + r.current, 0),
+      pctChange: 0,
+    });
+  }
+  const totalPrev = rows.reduce((a, r) => a + r.previous, 0);
+  const totalCur = rows.reduce((a, r) => a + r.current, 0);
+
+  // Content stops at y = 6.7 so the PLN Mobile badge (bottom-left) stays clear.
+  const BOTTOM = 6.7;
+  const rowH = single ? 0.235 : 0.29;
+  const tableRows = Math.max(1, shown.length) + 2;
+  const tbl = single
+    ? { x: 4.75, y: 4.4, w: 8.0, h: BOTTOM - 4.4 }
+    : { x: 8.4, y: 1.4, w: 4.35, h: 0.52 + rowH * tableRows + 0.2 };
+  card(pptx, s, tbl.x, tbl.y, tbl.w, tbl.h);
+  cardTitle(pptx, s, `Per Penyebab (s.d. ${monthShort})`, tbl.x, tbl.y, tbl.w);
+  const cellBorder = { type: "solid" as const, pt: 0.5, color: "E3ECEF" };
+  const noBorder = { type: "none" as const };
+  const fs = single ? 10 : 10;
+  const head: Cell[] = ["Penyebab", prev, year, "Perubahan"].map((text, i) => ({
+    text,
+    options: {
+      bold: true,
+      color: "FFFFFF",
+      fill: { color: "1A9AA8" },
+      align: i === 0 ? "left" : "center",
+      valign: "middle",
+      fontSize: fs,
+      border: noBorder,
+    },
+  }));
+  const body: Cell[][] = shown.length
+    ? shown.map((r, i) => {
+        const c = changeLabel(r.previous, r.current);
+        const fill = { color: i % 2 === 0 ? "FFFFFF" : "F3F8F9" };
         return [
-          { text: r.category, options: { fontSize: 10, border: { type: "none" } } },
-          { text: String(r.previous), options: { fontSize: 10, align: "center", border: { type: "none" } } },
-          { text: String(r.current), options: { fontSize: 10, align: "center", border: { type: "none" } } },
-          { text: change.text, options: { ...change.options, fontSize: 10, align: "center", border: { type: "none" } } },
+          { text: r.category, options: { fontSize: fs, color: INK, fill, valign: "middle", border: cellBorder } },
+          { text: String(r.previous), options: { fontSize: fs, color: MUTED, align: "center", fill, valign: "middle", border: cellBorder } },
+          { text: String(r.current), options: { fontSize: fs, color: INK, bold: true, align: "center", fill, valign: "middle", border: cellBorder } },
+          { text: c.text, options: { fontSize: fs, color: c.color, bold: true, align: "center", fill, valign: "middle", border: cellBorder } },
         ];
       })
-    : [[{ text: `Tidak ada gangguan ${cfg.subject.toLowerCase()}`, options: { colspan: 4, italic: true, align: "center", fontSize: 10 } }]];
-  const tableY = tbl.y + tbl.titleH + 0.05;
-  s.addTable([head, ...body.slice(0, tbl.maxRows)], {
-    x: tbl.x,
-    y: tableY,
-    w: tbl.w,
-    colW: single ? [2.2, 0.9, 0.9, 1.6] : [1.75, 0.7, 0.7, 1.4],
-    rowH: single ? 0.27 : 0.3,
+    : [
+        [
+          {
+            text: `Tidak ada gangguan ${cfg.subject.toLowerCase()}`,
+            options: { colspan: 4, italic: true, align: "center", fontSize: fs, color: MUTED, border: cellBorder },
+          },
+        ],
+      ];
+  const tc = changeLabel(totalPrev, totalCur);
+  const totalRow: Cell[] = [
+    { text: "TOTAL", options: { bold: true, fontSize: fs, color: INK, fill: { color: "DDF1F3" }, valign: "middle", border: noBorder } },
+    { text: String(totalPrev), options: { bold: true, fontSize: fs, color: INK, align: "center", fill: { color: "DDF1F3" }, valign: "middle", border: noBorder } },
+    { text: String(totalCur), options: { bold: true, fontSize: fs, color: INK, align: "center", fill: { color: "DDF1F3" }, valign: "middle", border: noBorder } },
+    { text: tc.text, options: { bold: true, fontSize: fs, color: tc.color, align: "center", fill: { color: "DDF1F3" }, valign: "middle", border: noBorder } },
+  ];
+  const innerW = tbl.w - 0.4;
+  s.addTable([head, ...body, totalRow], {
+    x: tbl.x + 0.2,
+    y: tbl.y + 0.52,
+    w: innerW,
+    colW: [innerW * 0.44, innerW * 0.15, innerW * 0.15, innerW * 0.26],
+    rowH,
     fontFace: FONT,
+    margin: [0.02, 0.08, 0.02, 0.1],
   });
 
+  // ---- summary: three tiles + one sentence per year
+  const sum = single
+    ? { x: 0.6, y: 4.4, w: 3.95, h: BOTTOM - 4.4 }
+    : { x: 8.4, y: tbl.y + tbl.h + 0.15, w: 4.35, h: BOTTOM - (tbl.y + tbl.h + 0.15) };
+  card(pptx, s, sum.x, sum.y, sum.w, sum.h);
+  const tileY = sum.y + 0.15;
+  const tileW = (sum.w - 0.5) / 3;
+  const tile = (i: number, label: string, value: string, color: string) => {
+    const tx = sum.x + 0.15 + i * (tileW + 0.1);
+    s.addShape(pptx.ShapeType.roundRect, { x: tx, y: tileY, w: tileW, h: 0.78, fill: { color: "F3F8F9" }, line: { color: "F3F8F9" }, rectRadius: 0.08 });
+    s.addText(
+      [
+        { text: value, options: { fontSize: 20, bold: true, color, breakLine: true } },
+        { text: label, options: { fontSize: 8.5, color: MUTED } },
+      ],
+      { x: tx, y: tileY, w: tileW, h: 0.78, fontFace: FONT, align: "center", valign: "middle", margin: 0 },
+    );
+  };
+  tile(0, `s.d. ${monthShort} ${prev}`, String(totalPrev), PREV_COLOR);
+  tile(1, `s.d. ${monthShort} ${year}`, String(totalCur), CUR_COLOR);
+  const diff = totalCur - totalPrev;
+  tile(2, "Perubahan", diff === 0 ? "0" : `${diff > 0 ? "+" : ""}${diff}`, tc.color);
+
   const note = (yr: string) =>
-    `Pada tahun ${yr} s.d. bulan ${monthUpper} terjadi ${cfg.note(yr, (pred) =>
-      cfg.events.filter((e) => e.year === yr && Number(e.dateISO.slice(5, 7)) <= months && pred(e)).length,
-    )}`;
+    cfg.note(yr, (pred) => cfg.events.filter((e) => e.year === yr && Number(e.dateISO.slice(5, 7)) <= months && pred(e)).length);
   s.addText(
     [
-      { text: note(prev), options: { bullet: { type: "number", style: "alphaLcPeriod" }, breakLine: true } },
-      { text: note(year), options: { bullet: { type: "number", style: "alphaLcPeriod" } } },
+      { text: `${prev}: `, options: { bold: true, color: PREV_COLOR } },
+      { text: note(prev), options: { color: INK, breakLine: true } },
+      { text: `${year}: `, options: { bold: true, color: CUR_COLOR } },
+      { text: note(year), options: { color: INK } },
     ],
-    single
-      ? { x: 0.9, y: tableY, w: 3.2, h: 1.9, fontFace: FONT, fontSize: 10.5, valign: "top", align: "left" }
-      : {
-          x: tbl.x,
-          y: tableY + 0.3 * (Math.min(body.length, tbl.maxRows) + 1) + 0.15,
-          w: tbl.w,
-          h: 1.3,
-          fontFace: FONT,
-          fontSize: 11,
-          valign: "top",
-          align: "left",
-        },
+    {
+      x: sum.x + 0.15,
+      y: tileY + 0.88,
+      w: sum.w - 0.3,
+      h: sum.h - 1.08,
+      fontFace: FONT,
+      fontSize: single ? 10.5 : 9.5,
+      valign: "top",
+      margin: 0,
+      paraSpaceAfter: 3,
+    },
   );
 }
+
 
 function closingSlide(pptx: PptxGenJS) {
   const s = pptx.addSlide();
@@ -593,7 +757,7 @@ export function composeDisturbanceReport(pptx: PptxGenJS, input: DisturbanceRepo
       { title: "YOY Gangguan Kumulatif Transmisi (Trip)", data: kindData(input.transmisi, "Trip") },
       { title: "YOY Gangguan Kumulatif Transmisi (Reclose)", data: kindData(input.transmisi, "AR Sukses") },
     ],
-    events: input.transmisi.bayEvents,
+    events: input.transmisi.bayEvents.filter((e) => e.kind === "Trip" || e.kind === "AR Sukses"),
     note: (_yr, count) =>
       `${count((e) => e.kind === "Trip")} kali gangguan transmisi trip dan ${count((e) => e.kind === "AR Sukses")} kali gangguan transmisi reclose (AR sukses).`,
   });
