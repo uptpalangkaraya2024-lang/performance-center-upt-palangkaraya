@@ -23,6 +23,7 @@ export interface ReportOpts {
   fill?: { color?: string } | string;
   line?: { color?: string; width?: number };
   rectRadius?: number;
+  flipV?: boolean;
   shadow?: { blur?: number; offset?: number; color?: string; opacity?: number };
   path?: string;
   colW?: number[];
@@ -70,7 +71,7 @@ export function recordDisturbanceReport(input: DisturbanceReportInput): ReportSl
     layout: "",
     title: "",
     company: "",
-    ShapeType: { rect: "rect", roundRect: "roundRect", ellipse: "ellipse" },
+    ShapeType: { rect: "rect", roundRect: "roundRect", ellipse: "ellipse", line: "line" },
     ChartType: { line: "line" },
     addSlide() {
       const rs: ReportSlide = { elements: [] };

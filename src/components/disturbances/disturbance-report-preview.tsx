@@ -135,6 +135,28 @@ function TextEl({ el, k }: { el: Extract<ReportElement, { kind: "text" }>; k: nu
 
 function ShapeEl({ el, k }: { el: Extract<ReportElement, { kind: "shape" }>; k: number }) {
   const o = el.opts;
+  if (el.shape === "line") {
+    const W = (o.w ?? 0) * k;
+    const H = (o.h ?? 0) * k;
+    const sw = Math.max(1, ((o.line?.width ?? 0.75) / 72) * k);
+    return (
+      <svg
+        style={{ position: "absolute", left: (o.x ?? 0) * k, top: (o.y ?? 0) * k, overflow: "visible" }}
+        width={Math.max(W, 1)}
+        height={Math.max(H, 1)}
+      >
+        <line
+          x1={0}
+          y1={o.flipV ? H : 0}
+          x2={W}
+          y2={o.flipV ? 0 : H}
+          stroke={`#${o.line?.color ?? "000000"}`}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
   const bw = o.line?.color ? Math.max(1, ((o.line.width ?? 0.75) / 72) * k) : 0;
   return (
     <div

@@ -507,6 +507,127 @@ function changeLabel(prev: number, cur: number): { text: string; color: string }
   return cur > prev ? { text: `▲ ${pct}%`, color: UP_COLOR } : { text: `▼ ${pct}%`, color: DOWN_COLOR };
 }
 
+/** Straight line between two points as a PowerPoint line shape. */
+function segment(pptx: PptxGenJS, s: Slide, x1: number, y1: number, x2: number, y2: number, color: string, width: number) {
+  s.addShape(pptx.ShapeType.line, {
+    x: Math.min(x1, x2),
+    y: Math.min(y1, y2),
+    w: Math.abs(x2 - x1),
+    h: Math.abs(y2 - y1),
+    flipV: (y2 < y1) !== (x2 < x1),
+    line: { color, width },
+  });
+}
+
+const PREV_LABEL = "5A6F94";
+const CUR_LABEL = "C96A12";
+
+/**
+ * Cumulative line chart built from shapes (crisp in PowerPoint and Google
+ * Slides). Per month the higher series is labelled above its dot and the
+ * lower one below, so close values never overprint each other.
+ */
+function vectorLineChart(
+  pptx: PptxGenJS,
+  s: Slide,
+  box: { x: number; y: number; w: number; h: number },
+  labels: string[],
+  series: { yr: string; values: number[] }[],
+  unit: number,
+) {
+  const colors = [PREV_COLOR, CUR_COLOR];
+  const labelColors = [PREV_LABEL, CUR_LABEL];
+  const rawMax = Math.max(1, ...series.flatMap((sr) => sr.values));
+  const yMax = Math.ceil((rawMax * 1.12) / unit) * unit;
+  const px = box.x + 0.5;
+  const pw = box.w - 0.65;
+  const py = box.y + 0.12;
+  // Room under the zero line so labels placed below a dot near 0 still fit.
+  const under = 0.27;
+  const ph = box.h - 0.12 - 0.26 - 0.3 - under;
+  const n = Math.max(1, labels.length);
+  const xAt = (i: number) => px + ((i + 0.5) * pw) / n;
+  const yAt = (v: number) => py + ph - (v / yMax) * ph;
+  const fs = 9;
+
+  for (let v = 0; v <= yMax + 1e-9; v += unit) {
+    const gy = yAt(v);
+    segment(pptx, s, px, gy, px + pw, gy, v === 0 ? "C9D6DC" : "EDF2F4", v === 0 ? 1 : 0.75);
+    s.addText(String(v), { x: box.x, y: gy - 0.1, w: 0.42, h: 0.2, fontFace: FONT, fontSize: fs, color: MUTED, align: "right", valign: "middle", margin: 0 });
+  }
+  labels.forEach((l, i) =>
+    s.addText(l, { x: xAt(i) - 0.3, y: py + ph + under + 0.02, w: 0.6, h: 0.22, fontFace: FONT, fontSize: fs, color: MUTED, align: "center", valign: "middle", margin: 0 }),
+  );
+
+  series.forEach((sr, si) => {
+    for (let i = 1; i < sr.values.length; i++) {
+      segment(pptx, s, xAt(i - 1), yAt(sr.values[i - 1]), xAt(i), yAt(sr.values[i]), colors[si], 2.5);
+    }
+  });
+  const dot = 0.1;
+  series.forEach((sr, si) =>
+    sr.values.forEach((v, i) =>
+      s.addShape(pptx.ShapeType.ellipse, {
+        x: xAt(i) - dot / 2,
+        y: yAt(v) - dot / 2,
+        w: dot,
+        h: dot,
+        fill: { color: colors[si] },
+        line: { color: "FFFFFF", width: 0.75 },
+      }),
+    ),
+  );
+
+  // Data labels: the higher value (or the current year on a tie) goes above.
+  const lw = 0.5;
+  const lh = 0.18;
+  for (let i = 0; i < n; i++) {
+    const a = series[0]?.values[i] ?? 0;
+    const b = series[1]?.values[i] ?? 0;
+    const upper = b >= a ? 1 : 0;
+    const lower = 1 - upper;
+    const pos: number[] = [];
+    const vu = series[upper]?.values[i] ?? 0;
+    const vl = series[lower]?.values[i] ?? 0;
+    pos[upper] = yAt(vu) - 0.08 - lh;
+    pos[lower] = yAt(vl) + 0.08;
+    if (pos[lower] + lh > py + ph + under) {
+      // No room under the lower dot (close to the axis): stack both labels above.
+      pos[lower] = yAt(vl) - 0.08 - lh;
+      pos[upper] = Math.min(pos[upper], pos[lower] - lh);
+    }
+    series.forEach((sr, si) => {
+      const v = sr.values[i];
+      if (v === undefined) return;
+      const ly = pos[si];
+      s.addText(String(v), {
+        x: xAt(i) - lw / 2,
+        y: ly,
+        w: lw,
+        h: lh,
+        fontFace: FONT,
+        fontSize: 8.5,
+        bold: true,
+        color: labelColors[si],
+        align: "center",
+        valign: "middle",
+        margin: 0,
+      });
+    });
+  }
+
+  // Legend
+  const ly = box.y + box.h - 0.22;
+  const itemW = 0.85;
+  const lx0 = box.x + box.w / 2 - (itemW * series.length) / 2;
+  series.forEach((sr, si) => {
+    const lx = lx0 + si * itemW;
+    segment(pptx, s, lx, ly + 0.1, lx + 0.3, ly + 0.1, colors[si], 2.5);
+    s.addShape(pptx.ShapeType.ellipse, { x: lx + 0.1, y: ly + 0.05, w: dot, h: dot, fill: { color: colors[si] }, line: { color: "FFFFFF", width: 0.75 } });
+    s.addText(sr.yr, { x: lx + 0.36, y: ly, w: itemW - 0.4, h: 0.2, fontFace: FONT, fontSize: fs, color: MUTED, valign: "middle", margin: 0 });
+  });
+}
+
 function paretoSlide(pptx: PptxGenJS, input: DisturbanceReportInput, monthLabel: string, cfg: ParetoConfig) {
   const s = pptx.addSlide();
   const year = input.year;
@@ -536,38 +657,10 @@ function paretoSlide(pptx: PptxGenJS, input: DisturbanceReportInput, monthLabel:
       ],
       { x: x + w - 2.6, y: y + 0.1, w: 2.4, h: 0.34, fontFace: FONT, fontSize: 11, align: "right", valign: "middle", margin: 0 },
     );
-    s.addChart(
-      pptx.ChartType.line,
-      [prev, year].map((yr) => ({ name: yr, labels, values: points.map((p) => Number(p[yr] ?? 0)) })),
-      {
-        x: x + 0.1,
-        y: y + 0.48,
-        w: w - 0.2,
-        h: h - 0.55,
-        chartColors: [PREV_COLOR, CUR_COLOR],
-        lineSize: 2.5,
-        lineDataSymbol: "circle",
-        lineDataSymbolSize: 6,
-        showLegend: true,
-        legendPos: "b",
-        legendFontSize: 9,
-        legendColor: MUTED,
-        showValue: true,
-        dataLabelFontSize: 8,
-        dataLabelColor: "404040",
-        dataLabelPosition: "t",
-        catAxisLabelFontSize: 9,
-        catAxisLabelColor: MUTED,
-        catAxisLineColor: "C9D6DC",
-        valAxisLabelFontSize: 9,
-        valAxisLabelColor: MUTED,
-        valAxisLineShow: false,
-        valAxisMinVal: 0,
-        valAxisMajorUnit: unit,
-        valAxisLabelFormatCode: "0",
-        valGridLine: { color: "EDF2F4", size: 0.5 },
-      },
-    );
+    // Drawn from plain lines/dots/text instead of a native chart: Google
+    // Slides turns imported PowerPoint charts into a low-resolution picture.
+    const series = [prev, year].map((yr) => ({ yr, values: points.map((p) => Number(p[yr] ?? 0)) }));
+    vectorLineChart(pptx, s, { x: x + 0.1, y: y + 0.48, w: w - 0.2, h: h - 0.55 }, labels, series, unit);
   };
 
   // ---- charts
