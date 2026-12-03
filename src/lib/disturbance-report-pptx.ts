@@ -108,6 +108,8 @@ function chunk<T>(list: T[], size: number): T[][] {
 type Slide = PptxGenJS.Slide;
 type Cell = PptxGenJS.TableCell;
 
+const DETAIL_URL = "https://performance-center-upt-palangkaraya.vercel.app/dashboard/disturbances";
+
 function addContentChrome(s: Slide, title: string) {
   s.background = { path: IMG.contentBg };
   s.addImage({ path: IMG.danantara, x: 0.35, y: 0.28, w: 1.6, h: 0.4 });
@@ -115,7 +117,16 @@ function addContentChrome(s: Slide, title: string) {
   s.addImage({ path: IMG.pln, x: 11.2, y: 0.24, w: 1.6, h: 0.57 });
   s.addImage({ path: IMG.plnMobile, x: 0.35, y: 6.78, w: 0.48, h: 0.5 });
   s.addText(title, { x: 1.0, y: 0.82, w: 11.4, h: 0.5, fontFace: FONT, fontSize: 24, color: TEAL });
+  // Clickable link back to the live gangguan dashboard for the full details.
+  s.addText(
+    [
+      { text: "Detail lengkap di Performance Center:  ", options: { color: "5B6B7A" } },
+      { text: DETAIL_URL.replace(/^https:\/\//, ""), options: { hyperlink: { url: DETAIL_URL }, color: "0563C1", underline: { style: "sng" } } },
+    ],
+    { x: 0.95, y: 6.9, w: 8.5, h: 0.3, fontFace: FONT, fontSize: 10, valign: "middle", margin: 0 },
+  );
 }
+
 
 const THIN = { type: "solid" as const, pt: 0.5, color: "DCE6EA" };
 const NO_BORDER = { type: "none" as const };
