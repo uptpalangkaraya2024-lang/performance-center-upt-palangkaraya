@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
-import { AlertTriangle, Check, CheckCircle2, Circle, Copy, MessageSquareText, Printer, RotateCcw } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, CheckCircle2, Circle, Copy, Download, ImageIcon, MessageSquareText, Printer, RotateCcw } from "lucide-react";
 import {
   Bar,
   CartesianGrid,
@@ -54,6 +54,7 @@ import {
   type FourDxUltgDetailRow,
   type FourDxUltgResumeEntry,
 } from "@/lib/four-dx-compute";
+import { drawFourDxDetailImage } from "@/lib/four-dx-detail-image";
 import { cn } from "@/lib/utils";
 import type { FourDxLm, FourDxOutcomeSnapshot, FourDxSnapshot, FourDxWig } from "@/types";
 
@@ -668,11 +669,58 @@ function AchievementSummaryCards({
 // Slide-in panel from the side (not a card sitting in the main page flow) —
 // keeps the recap available on demand without pushing down/competing with
 // the Resume table and per-WIG sections for vertical space on the main page.
-function WaRecapSheet({ text }: { text: string }) {
+function WaRecapSheet({
+  text,
+  detail,
+}: {
+  text: string;
+  detail: { rows: FourDxUltgDetailRow[]; title: string; subtitle: string; fileName: string };
+}) {
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [img, setImg] = useState<{ blob: Blob; url: string } | null>(null);
+  const [imgState, setImgState] = useState<"idle" | "copied" | "error">("idle");
+
+  // (Re)draw the Detail Target & Realisasi picture whenever the panel is
+  // open and the selected period changes.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    let url: string | null = null;
+    drawFourDxDetailImage(detail.rows, detail.title, detail.subtitle)
+      .then((blob) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setImg({ blob, url });
+      })
+      .catch(() => setImg(null));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [open, detail.rows, detail.title, detail.subtitle]);
+
+  const copyImage = async () => {
+    if (!img) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": img.blob })]);
+      setImgState("copied");
+    } catch {
+      setImgState("error");
+    }
+    setTimeout(() => setImgState("idle"), 2500);
+  };
+
+  const downloadImage = () => {
+    if (!img) return;
+    const a = document.createElement("a");
+    a.href = img.url;
+    a.download = detail.fileName;
+    a.click();
+  };
 
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
         render={
           <Button variant="outline" size="sm" className="gap-1.5">
@@ -681,14 +729,39 @@ function WaRecapSheet({ text }: { text: string }) {
           </Button>
         }
       />
-      <SheetContent side="right" className="w-full sm:max-w-md">
+      <SheetContent side="right" className="w-full sm:max-w-lg">
         <SheetHeader>
           <SheetTitle>Rekap Format WA</SheetTitle>
           <SheetDescription>
             Siap ditempel ke WhatsApp — cek dulu kesesuaiannya dengan spreadsheet sebelum dikirim.
           </SheetDescription>
         </SheetHeader>
-        <div className="flex flex-col gap-3 overflow-hidden px-4 pb-4">
+        <div className="flex flex-col gap-3 overflow-y-auto px-4 pb-4">
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-bold text-foreground">1. Gambar Detail Target &amp; Realisasi</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={!img} onClick={copyImage}>
+                {imgState === "copied" ? <Check className="size-3.5" /> : <ImageIcon className="size-3.5" />}
+                {imgState === "copied" ? "Gambar tersalin" : "Copy Gambar"}
+              </Button>
+              <Button variant="outline" size="sm" className="gap-1.5" disabled={!img} onClick={downloadImage}>
+                <Download className="size-3.5" />
+                Unduh Gambar
+              </Button>
+            </div>
+            {imgState === "error" ? (
+              <p className="text-xs text-destructive">
+                Browser menolak menyalin gambar — pakai &quot;Unduh Gambar&quot;, atau klik kanan gambar → Salin gambar.
+              </p>
+            ) : null}
+            {img ? (
+              // eslint-disable-next-line @next/next/no-img-element -- local blob URL, not an optimizable asset
+              <img src={img.url} alt={detail.title} className="w-full rounded-lg border" />
+            ) : (
+              <div className="h-40 animate-pulse rounded-lg border bg-secondary" />
+            )}
+          </div>
+          <p className="pt-1 text-sm font-bold text-foreground">2. Teks Rekap</p>
           <Button
             variant="outline"
             size="sm"
@@ -704,9 +777,9 @@ function WaRecapSheet({ text }: { text: string }) {
             }}
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            {copied ? "Tersalin" : "Copy"}
+            {copied ? "Teks tersalin" : "Copy Teks"}
           </Button>
-          <pre className="flex-1 overflow-auto rounded-lg border bg-secondary p-3 text-xs whitespace-pre-wrap text-foreground">
+          <pre className="shrink-0 overflow-x-auto break-words rounded-lg border bg-secondary p-3 text-xs whitespace-pre-wrap text-foreground">
             {text}
           </pre>
         </div>
@@ -750,6 +823,16 @@ export function FourDxView({ snapshot, outcome }: { snapshot: FourDxSnapshot; ou
 
   const ultgResume = useMemo(() => buildFourDxUltgResume(wigs), [wigs]);
   const ultgDetailRows = useMemo(() => buildFourDxUltgDetailRows(wigs), [wigs]);
+
+  const detailImage = useMemo(() => {
+    const periodName = `${MONTH_FULL_ID[monthAbbrIndex(monthAbbr)]}-M${weekOfMonth}`;
+    return {
+      rows: ultgDetailRows,
+      title: "Detail Target & Realisasi 4DX — UPT, Palangkaraya, Pangkalan Bun, Muara Teweh",
+      subtitle: `Periode ${periodName} ${snapshot.currentYear}  ·  ${period.weekStartISO} s.d. ${period.weekEndISO}`,
+      fileName: `4DX Detail Target Realisasi ${periodName} ${snapshot.currentYear}.png`,
+    };
+  }, [ultgDetailRows, monthAbbr, weekOfMonth, snapshot.currentYear, period.weekStartISO, period.weekEndISO]);
 
   const waRecap = useMemo(
     () => formatFourDxWaRecap(period, snapshot.currentYear, wigs),
@@ -878,7 +961,7 @@ export function FourDxView({ snapshot, outcome }: { snapshot: FourDxSnapshot; ou
         ) : null}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <WaRecapSheet text={`${waRecap}\n\n${insightRecap}`} />
+          <WaRecapSheet text={`${waRecap}\n\n${insightRecap}`} detail={detailImage} />
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => window.print()}>
             <Printer className="size-3.5" />
             Cetak / Simpan PDF
