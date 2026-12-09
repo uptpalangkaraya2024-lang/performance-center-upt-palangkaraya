@@ -302,6 +302,8 @@ export interface UptKpi {
    *  Bobot Hilang) — read directly, never recomputed. Null when this KPI's
    *  row (or its group's) has no weight in the sheet. */
   weightInfo: UptWeightInfo | null;
+  /** Formula text + component lines for the selected month (detail pop-up). */
+  detail?: KpiDetailInfo | null;
 }
 
 export interface UptWeightInfo {
@@ -343,6 +345,56 @@ export interface UptPeriodOption {
   hasData: boolean;
 }
 
+/** One formula-component line under a KPI row (e.g. "Σ MVA Trafo terganggu x waktu gangguan"). */
+export interface KpiComponentDetail {
+  label: string;
+  unit: string | null;
+  targetMonthly: number | null;
+  targetCumulative: number | null;
+  actualMonthly: number | null;
+  actualCumulative: number | null;
+}
+
+/** What the KPI card's detail pop-up shows for the selected month. */
+export interface KpiDetailInfo {
+  formula: string | null;
+  targetMonthly: number | null;
+  actualMonthly: number | null;
+  components: KpiComponentDetail[];
+}
+
+export interface PeriodPrognosisMonth {
+  monthIndex: number;
+  monthLabel: string;
+  /** Total Bobot Proporsional (NKO) — real up to the base month, projected after. */
+  nko: number | null;
+  projected: boolean;
+  /** KPIs projected red / yellow that month (projected months only). */
+  merah: string[];
+  kuning: string[];
+}
+
+export interface PeriodPrognosisKpi {
+  key: string;
+  displayName: string;
+  unit: string | null;
+  status: StatusLevel;
+  achievement: number | null;
+  actual: number | null;
+  endStatus: StatusLevel;
+  endAchievement: number | null;
+  endTarget: number | null;
+  note: string;
+}
+
+/** Prognosis from the selected month to December: REALISASI KOMULATIF held
+ *  at the selected month's value, TARGET KOMULATIF following the sheet. */
+export interface PeriodPrognosis {
+  baseMonthLabel: string;
+  months: PeriodPrognosisMonth[];
+  kpis: PeriodPrognosisKpi[];
+}
+
 /** One month's full KPI picture, computed from the sheet's own monthly
  *  TARGET KOMULATIF / REALISASI KOMULATIF blocks (see src/lib/lptk-period.ts). */
 export interface KpiPeriodView<K> {
@@ -357,6 +409,7 @@ export interface KpiPeriodView<K> {
   incomplete: boolean;
   /** Scored KPI rows whose realisasi is still blank / 0 this month. */
   unfilledKpis: number;
+  prognosis: PeriodPrognosis | null;
 }
 
 export interface UptPerformanceSnapshot {
@@ -425,6 +478,7 @@ export interface UltgKpi {
   status: StatusLevel;
   monthlyTrend: UptKpiMonthlyPoint[] | null;
   weightInfo: UptWeightInfo | null;
+  detail?: KpiDetailInfo | null;
 }
 
 /** One ULTG's full KPI-contract snapshot — the page renders one of these per

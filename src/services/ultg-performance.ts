@@ -21,6 +21,7 @@ import {
   parseLptkGrid,
   scoreLptkMonth,
 } from "@/lib/lptk-period";
+import { buildLptkKpiDetail, buildLptkPrognosis } from "@/lib/lptk-prognosis";
 import { parseNumber, requireText } from "@/lib/parse";
 import { listSyncStatus } from "@/lib/sync-status";
 import type {
@@ -409,6 +410,7 @@ function buildPeriods(
         status: deriveKpiStatus(achievement, actualValue, targetValue),
         monthlyTrend: trend.some((p) => p.value !== null) ? trend : null,
         weightInfo: score.weight.get(idx) ?? null,
+        detail: buildLptkKpiDetail(grid, idx, m),
       };
     });
     const period = `${year}-${String(m + 1).padStart(2, "0")}`;
@@ -422,6 +424,7 @@ function buildPeriods(
       running: year === today.getFullYear() && m === today.getMonth(),
       incomplete: lptkIncomplete(unfilled, m),
       unfilledKpis: unfilled[m],
+      prognosis: m < 11 ? buildLptkPrognosis(grid, rowFor, ULTG_KPI_CONFIG, m, sheetMonth, (n) => Math.floor(n * 100 + 1e-9) / 100) : null,
     };
   }
   return { periods, defaultMonth: lptkDefaultMonth(months, year, today, (m) => lptkIncomplete(unfilled, m)) };
@@ -495,7 +498,7 @@ function buildSnapshot(
   return {
     ...base,
     period,
-    periods: { [period]: { period, periodLabel, kpis, overall, overallWeightedScore: weightData.overallWeightedScore, running: false, incomplete: false, unfilledKpis: 0 } },
+    periods: { [period]: { period, periodLabel, kpis, overall, overallWeightedScore: weightData.overallWeightedScore, running: false, incomplete: false, unfilledKpis: 0, prognosis: null } },
     periodLabel,
     kpis,
     overall,

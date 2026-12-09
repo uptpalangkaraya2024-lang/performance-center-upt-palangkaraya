@@ -160,7 +160,7 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
             </CardContent>
           </Card>
 
-          <KpiPrognosisSection kpis={kpis} label="UPT Palangkaraya" year={selectedPeriod.slice(0, 4)} />
+          <KpiPrognosisSection prognosis={view.prognosis} label="UPT Palangkaraya" year={selectedPeriod.slice(0, 4)} />
         </>
       )}
     </div>

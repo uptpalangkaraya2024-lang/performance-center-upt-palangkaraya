@@ -189,7 +189,7 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
             </CardContent>
           </Card>
 
-          <KpiPrognosisSection key={selected.ultgSlug} kpis={kpis} label={selected.ultg} year={selectedPeriod.slice(0, 4)} />
+          <KpiPrognosisSection key={selected.ultgSlug} prognosis={view.prognosis} label={selected.ultg} year={selectedPeriod.slice(0, 4)} />
         </>
       )}
     </div>

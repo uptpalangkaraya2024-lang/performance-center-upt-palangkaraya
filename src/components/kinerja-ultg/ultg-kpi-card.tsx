@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { KpiDetailDialog } from "@/components/dashboard/kpi-detail-dialog";
 import { cn } from "@/lib/utils";
 import type { UltgKpi } from "@/types";
 import { formatAchievement, formatKpiValue } from "@/components/kinerja-upt/format";
@@ -43,6 +44,7 @@ export function UltgKpiCard({ kpi, highlighted = false }: { kpi: UltgKpi; highli
   const DirectionIcon = kpi.direction === "LOWER_IS_BETTER" ? ArrowDown : ArrowUp;
 
   return (
+    <KpiDetailDialog kpi={kpi}>
     <Card
       id={`kpi-${kpi.key}`}
       className={cn(
@@ -90,6 +92,7 @@ export function UltgKpiCard({ kpi, highlighted = false }: { kpi: UltgKpi; highli
         </div>
 
         <Progress value={progressPct} className="mt-3" />
+        <p className="mt-1.5 text-right text-[10px] font-semibold text-primary">Klik untuk detail perhitungan ›</p>
 
         {kpi.weightInfo ? (
           <div className="mt-2.5 flex items-center justify-between rounded-md bg-secondary px-2 py-1.5 text-[11px]">
@@ -120,5 +123,6 @@ export function UltgKpiCard({ kpi, highlighted = false }: { kpi: UltgKpi; highli
         ) : null}
       </CardContent>
     </Card>
+    </KpiDetailDialog>
   );
 }

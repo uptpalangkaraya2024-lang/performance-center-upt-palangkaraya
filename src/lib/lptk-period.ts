@@ -34,6 +34,11 @@ export interface LptkRow {
   /** TARGET KOMULATIF / REALISASI KOMULATIF cells, Jan..Dec (raw values). */
   targetK: unknown[];
   realK: unknown[];
+  /** TARGET BULANAN / REALISASI BULANAN cells, Jan..Dec (raw values). */
+  targetB: unknown[];
+  realB: unknown[];
+  /** Column FORMULA — the KPI's written definition, when filled in. */
+  formula: string | null;
   /** The sheet's own Pencapaian (column K) — valid only for the O4 month. */
   sheetK: number | null;
 }
@@ -42,6 +47,9 @@ export interface LptkGrid {
   rows: LptkRow[];
   /** Index (into rows) of each numbered row's lettered sub-items. */
   children: Map<number, number[]>;
+  /** Index (into rows) of each KPI row's formula-component rows — the
+   *  unlettered lines right under it, e.g. "Σ MVA Trafo terganggu x waktu gangguan". */
+  components: Map<number, number[]>;
 }
 
 function text(v: unknown): string | null {
@@ -83,12 +91,15 @@ export function parseLptkGrid(raw: unknown[][]): LptkGrid | null {
     if (String(cell ?? "").trim() === "Jan") jan.push(idx);
   });
   // Block order: Target Bulanan, Target Komulatif, Realisasi Bulanan, Realisasi Komulatif, ...
+  const tbCol = jan[0];
   const tkCol = jan[1];
+  const rbCol = jan[2];
   const rkCol = jan[3];
   const bobotCol = header.findIndex((c) => String(c ?? "").trim().toUpperCase() === "BOBOT");
   const polCol = header.findIndex((c) => String(c ?? "").trim().toUpperCase() === "POLARITAS");
   const unitCol = header.findIndex((c) => String(c ?? "").trim().toUpperCase() === "SATUAN");
   const kCol = header.findIndex((c) => String(c ?? "").trim().toUpperCase() === "PENCAPAIAN");
+  const formulaCol = header.findIndex((c) => String(c ?? "").trim().toUpperCase() === "FORMULA");
   if (tkCol === undefined || rkCol === undefined || bobotCol < 0 || polCol < 0) return null;
 
   const rows: LptkRow[] = [];
@@ -110,6 +121,9 @@ export function parseLptkGrid(raw: unknown[][]): LptkGrid | null {
       targetK: Array.from({ length: 12 }, (_, m) => r[tkCol + m]),
       realK: Array.from({ length: 12 }, (_, m) => r[rkCol + m]),
       sheetK: kCol >= 0 ? lptkNumber(r[kCol]) : null,
+      targetB: Array.from({ length: 12 }, (_, m) => (tbCol === undefined ? undefined : r[tbCol + m])),
+      realB: Array.from({ length: 12 }, (_, m) => (rbCol === undefined ? undefined : r[rbCol + m])),
+      formula: formulaCol >= 0 ? text(r[formulaCol]) : null,
     });
   }
 
@@ -123,7 +137,34 @@ export function parseLptkGrid(raw: unknown[][]): LptkGrid | null {
       children.get(parent)!.push(idx);
     }
   });
-  return { rows, children };
+  const components = new Map<number, number[]>();
+  let owner = -1;
+  rows.forEach((row, idx) => {
+    if (row.no !== null || row.lettered) {
+      owner = row.polaritas ? idx : -1;
+      if (owner >= 0) components.set(idx, []);
+    } else if (owner >= 0) {
+      components.get(owner)!.push(idx);
+    }
+  });
+  return { rows, children, components };
+}
+
+/**
+ * Prognosis grid: every scored KPI's REALISASI KOMULATIF for the months
+ * after `baseMonth` is held at its `baseMonth` value (the realisasi so far
+ * "stays as it is"), while TARGET KOMULATIF keeps following the sheet — so
+ * scoring month m with scoreLptkMonth() answers "if nothing more were
+ * realised after baseMonth, where would month m stand against its target?".
+ */
+export function lptkProjectedGrid(grid: LptkGrid, baseMonth: number): LptkGrid {
+  return {
+    ...grid,
+    rows: grid.rows.map((r) => ({
+      ...r,
+      realK: r.realK.map((v, m) => (m > baseMonth ? r.realK[baseMonth] : v)),
+    })),
+  };
 }
 
 /**
