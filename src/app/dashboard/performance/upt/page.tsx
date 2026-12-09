@@ -16,7 +16,7 @@ export default async function KinerjaUptPage() {
       <div className="flex flex-col gap-6">
         <PageHero
           title="Kinerja UPT Palangkaraya"
-          description="19 indikator kinerja kunci UPT Palangkaraya — target, realisasi, dan achievement."
+          description="24 indikator kinerja kunci UPT Palangkaraya — target, realisasi, dan achievement."
         />
         <Card>
           <CardContent className="py-8">

@@ -1,4 +1,4 @@
-// Centralized mapping for the 19 "Kinerja UPT" KPIs — see AGENTS.md/Phase 3A
+// Centralized mapping for the 24 "Kinerja UPT" KPIs — see AGENTS.md/Phase 3A
 // section 7. Every KPI's row in the "DRAFT BARU" sheet is matched by exact
 // `sourceLabel` text (the INDIKATOR KINERJA KUNCI cell with its "a. "/"b. "
 // lettered prefix stripped) — no fuzzy matching, so a renamed row simply
@@ -117,6 +117,47 @@ export const UPT_KPI_CONFIG: UptKpiConfig[] = [
     category: "protection",
     expectedDirection: "LOWER_IS_BETTER",
     sourceLabel: "Reclose PMT Akibat Gangguan (RPAG)",
+  },
+
+  // C2. Optimalisasi Pendukung Pemeliharaan — each sub-item carries its own
+  // BOBOT in the sheet (4/4/3/4/3), no shared category weight.
+  {
+    key: "OPTIMALISASI_PDKB",
+    displayName: "Optimalisasi PDKB",
+    abbreviation: "PDKB",
+    category: "maintenance-support",
+    expectedDirection: "HIGHER_IS_BETTER",
+    sourceLabel: "Optimalisasi PDKB",
+  },
+  {
+    key: "TATA_KELOLA_PDKB",
+    displayName: "Tata Kelola PDKB",
+    category: "maintenance-support",
+    expectedDirection: "HIGHER_IS_BETTER",
+    sourceLabel: "Tata Kelola PDKB",
+  },
+  {
+    key: "KESIAPAN_FASILITAS_HAR",
+    displayName: "Kesiapan Fasilitas Pemeliharaan",
+    category: "maintenance-support",
+    expectedDirection: "HIGHER_IS_BETTER",
+    sourceLabel: "Kesiapan Fasilitas Pemeliharaan",
+  },
+  {
+    key: "SLO",
+    displayName: "Sertifikat Laik Operasi",
+    abbreviation: "SLO",
+    category: "maintenance-support",
+    expectedDirection: "HIGHER_IS_BETTER",
+    sourceLabel: "SLO",
+  },
+  {
+    key: "HEALTHY_INDEX",
+    displayName: "Healthy Index Peralatan",
+    abbreviation: "HI",
+    category: "maintenance-support",
+    expectedDirection: "HIGHER_IS_BETTER",
+    sourceLabel: "Healthy Index Peralatan",
   },
 
   // D. Finance & Control

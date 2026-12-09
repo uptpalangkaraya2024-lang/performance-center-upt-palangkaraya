@@ -38,7 +38,8 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
   const [prevSlug, setPrevSlug] = useState(selected.ultgSlug);
   if (selected.ultgSlug !== prevSlug) {
     setPrevSlug(selected.ultgSlug);
-    setSelectedPeriod(selected.period);
+    // Keep the chosen month when the new ULTG has it too.
+    if (!selected.periods[selectedPeriod]) setSelectedPeriod(selected.period);
   }
 
   const searchParams = useSearchParams();
@@ -58,16 +59,32 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
 
   const selectedOption = selected.periodOptions.find((option) => option.value === selectedPeriod);
   const selectedLabel = selectedOption?.label ?? selected.periodLabel;
-  const isCurrentPeriod = selectedPeriod === selected.period;
+  // Every filled month is computed server-side from the sheet's monthly
+  // TARGET/REALISASI KOMULATIF blocks — switching month just swaps the view.
+  const view = selected.periods[selectedPeriod];
+  const hasView = view !== undefined;
+  const kpis = view?.kpis ?? selected.kpis;
+
+  // Ranking follows the chosen month too (each ULTG scored for that month).
+  const periodRanking = useMemo(
+    () =>
+      buildUltgRanking(
+        snapshots.map((s) => {
+          const v = s.periods[selectedPeriod];
+          return v ? { ...s, period: v.period, periodLabel: v.periodLabel, kpis: v.kpis, overall: v.overall, overallWeightedScore: v.overallWeightedScore } : s;
+        }),
+      ),
+    [snapshots, selectedPeriod],
+  );
 
   const kpisByCategory = useMemo(() => {
-    const map = new Map<(typeof CATEGORY_ORDER)[number], typeof selected.kpis>();
+    const map = new Map<(typeof CATEGORY_ORDER)[number], typeof kpis>();
     for (const category of CATEGORY_ORDER) map.set(category, []);
-    for (const kpi of selected.kpis) {
+    for (const kpi of kpis) {
       map.get(kpi.category)?.push(kpi);
     }
     return map;
-  }, [selected]);
+  }, [kpis]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -76,8 +93,14 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
         description={`${selected.ultg} — Kinerja s.d. ${selectedLabel.toUpperCase()}`}
         status={
           <>
-            <span className={isCurrentPeriod ? "size-1.5 rounded-full bg-success" : "size-1.5 rounded-full bg-muted-foreground"} />
-            {isCurrentPeriod ? "Data synchronized" : "Belum ada data untuk periode ini"}
+            <span className={hasView && !view.incomplete && !view.running ? "size-1.5 rounded-full bg-success" : hasView ? "size-1.5 rounded-full bg-warning" : "size-1.5 rounded-full bg-muted-foreground"} />
+            {hasView
+              ? view.running
+                ? "Bulan berjalan — realisasi bisa belum lengkap"
+                : view.incomplete
+                  ? `Realisasi bulan ini belum lengkap — ${view.unfilledKpis} KPI masih kosong/0`
+                  : "Data synchronized"
+              : "Belum ada data untuk periode ini"}
             {selected.lastUpdate ? ` · Last update: ${selected.lastUpdate}` : null}
           </>
         }
@@ -110,11 +133,11 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
             </Select>
             <ExportPdfButton />
             <ExportExcelButton
-              filename={`Kinerja-${selected.ultg.replace(/\s+/g, "-")}-${selected.period}.xlsx`}
+              filename={`Kinerja-${selected.ultg.replace(/\s+/g, "-")}-${selectedPeriod}.xlsx`}
               sheets={[
                 {
                   name: "Kinerja ULTG",
-                  rows: selected.kpis.map((kpi) => ({
+                  rows: kpis.map((kpi) => ({
                     KPI: kpi.displayName,
                     Kategori: kpi.category,
                     Target: kpi.targetLabel ?? "",
@@ -133,9 +156,9 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
         }
       />
 
-      <UltgRankingTable ranking={ranking} selectedSlug={selected.ultgSlug} onSelect={setSelectedSlug} />
+      <UltgRankingTable ranking={periodRanking} selectedSlug={selected.ultgSlug} onSelect={setSelectedSlug} />
 
-      {!isCurrentPeriod ? (
+      {!hasView ? (
         <Card>
           <CardContent className="py-8">
             <DataUnavailable message={`No data available for this period — ${selectedLabel}.`} />
@@ -145,7 +168,7 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
         <>
           <section className="flex flex-col gap-3">
             <h2 className="text-lg font-extrabold tracking-tight">Overall Performance — {selected.ultg}</h2>
-            <UptOverallPerformanceSummary overall={selected.overall} />
+            <UptOverallPerformanceSummary overall={view.overall} />
           </section>
 
           {CATEGORY_ORDER.map((category) => (
@@ -162,11 +185,11 @@ export function UltgDashboardClient({ snapshots }: { snapshots: UltgPerformanceS
               <CardTitle className="text-lg font-extrabold">{selected.ultg} — Historical Trend</CardTitle>
             </CardHeader>
             <CardContent>
-              <UltgTrendChart key={selected.ultgSlug} kpis={selected.kpis} />
+              <UltgTrendChart key={selected.ultgSlug} kpis={kpis} />
             </CardContent>
           </Card>
 
-          <KpiPrognosisSection key={selected.ultgSlug} kpis={selected.kpis} label={selected.ultg} year={selected.period.slice(0, 4)} />
+          <KpiPrognosisSection key={selected.ultgSlug} kpis={kpis} label={selected.ultg} year={selectedPeriod.slice(0, 4)} />
         </>
       )}
     </div>

@@ -262,6 +262,7 @@ export type UptKpiCategory =
   | "availability"
   | "disturbance"
   | "protection"
+  | "maintenance-support"
   | "finance"
   | "asset-legal"
   | "asset-maturity";
@@ -342,9 +343,27 @@ export interface UptPeriodOption {
   hasData: boolean;
 }
 
-export interface UptPerformanceSnapshot {
-  /** The one period the sheet's "Target s/d" / "Realisasi s/d" columns actually reflect, e.g. "2026-08". */
+/** One month's full KPI picture, computed from the sheet's own monthly
+ *  TARGET KOMULATIF / REALISASI KOMULATIF blocks (see src/lib/lptk-period.ts). */
+export interface KpiPeriodView<K> {
   period: string;
+  periodLabel: string;
+  kpis: K[];
+  overall: UptOverallPerformance;
+  overallWeightedScore: number | null;
+  /** The month is still running (current calendar month). */
+  running: boolean;
+  /** Realisasi looks not yet filled in for this month (see lptkIncomplete). */
+  incomplete: boolean;
+  /** Scored KPI rows whose realisasi is still blank / 0 this month. */
+  unfilledKpis: number;
+}
+
+export interface UptPerformanceSnapshot {
+  /** Default period shown everywhere: the latest month with realisasi that has already ended, e.g. "2026-11". */
+  period: string;
+  /** Every month that has realisasi filled in, keyed by period ("2026-08"). */
+  periods: Record<string, KpiPeriodView<UptKpi>>;
   periodLabel: string;
   kpis: UptKpi[];
   overall: UptOverallPerformance;
@@ -413,8 +432,10 @@ export interface UltgKpi {
 export interface UltgPerformanceSnapshot {
   ultg: string;
   ultgSlug: string;
-  /** The one period the sheet's "Target s/d" / "Realisasi s/d" columns actually reflect, e.g. "2026-08". */
+  /** Default period: the latest month with realisasi that has already ended, e.g. "2026-11". */
   period: string;
+  /** Every month that has realisasi filled in, keyed by period ("2026-08"). */
+  periods: Record<string, KpiPeriodView<UltgKpi>>;
   periodLabel: string;
   kpis: UltgKpi[];
   overall: UptOverallPerformance;

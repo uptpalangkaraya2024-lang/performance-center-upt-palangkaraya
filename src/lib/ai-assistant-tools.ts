@@ -62,7 +62,7 @@ export const AI_ASSISTANT_TOOLS = [
   {
     name: "kinerja_upt",
     description:
-      "Kinerja 19 KPI kontrak UPT Palangkaraya (TRAF, CCAF, MTTR, dll) untuk periode berjalan: target, realisasi, pencapaian, status, dan skor bobot keseluruhan.",
+      "Kinerja 24 KPI kontrak UPT Palangkaraya (TRAF, CCAF, MTTR, dll) untuk periode berjalan: target, realisasi, pencapaian, status, dan skor bobot keseluruhan.",
     parameters: { type: "object" as const, properties: {} },
   },
   {

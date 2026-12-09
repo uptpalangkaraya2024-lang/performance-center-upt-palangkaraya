@@ -4,9 +4,22 @@ import { dataSources } from "@/config/data-sources";
 import { UPT_KPI_CONFIG } from "@/config/upt-kpi";
 import { hasAllRequiredSheets, readConfiguredSource, readConfiguredSourceRaw } from "@/lib/data-connector";
 import { deriveKpiStatus } from "@/lib/kpi-engine";
+import {
+  LPTK_MONTH_NAMES_ID,
+  LPTK_MONTH_SHORT_ID,
+  lptkAvailableMonths,
+  lptkDefaultMonth,
+  lptkFormatValue,
+  lptkIncomplete,
+  lptkNumber,
+  lptkUnfilledCounts,
+  parseLptkGrid,
+  scoreLptkMonth,
+} from "@/lib/lptk-period";
 import { parseNumber, requireText } from "@/lib/parse";
 import { listSyncStatus } from "@/lib/sync-status";
 import type {
+  KpiPeriodView,
   UptKpi,
   UptKpiDirection,
   UptKpiMonthlyPoint,
@@ -365,6 +378,96 @@ function normalizeKpi(
   });
 }
 
+/**
+ * Every filled month, scored from the sheet's TARGET KOMULATIF / REALISASI
+ * KOMULATIF blocks with the sheet's own Pencapaian / Capping 110% / group
+ * formulas (src/lib/lptk-period.ts) — so the dashboard no longer depends on
+ * which month cell O4 happens to select.
+ */
+function buildPeriods(
+  raw: unknown[][],
+  year: number,
+  sheetMonth: number | null,
+): { periods: Record<string, KpiPeriodView<UptKpi>>; months: number[]; defaultMonth: number | null } | null {
+  const grid = parseLptkGrid(raw);
+  if (!grid) return null;
+
+  // Config KPI → grid row (same label matching as the header-keyed path).
+  const rowFor = new Map<string, number>();
+  grid.rows.forEach((row, idx) => {
+    const candidates = [normalizeLabel(row.label), normalizeLabel(stripLetterPrefix(row.label))];
+    for (const config of UPT_KPI_CONFIG) {
+      if (rowFor.has(config.key)) continue;
+      if (candidates.includes(normalizeLabel(config.sourceLabel))) rowFor.set(config.key, idx);
+    }
+  });
+
+  const months = lptkAvailableMonths(grid, year);
+  const unfilled = lptkUnfilledCounts(grid);
+  const today = new Date();
+  const periods: Record<string, KpiPeriodView<UptKpi>> = {};
+  for (const m of months) {
+    const score = scoreLptkMonth(grid, m, sheetMonth);
+    const kpis = UPT_KPI_CONFIG.map((config): UptKpi => {
+      const idx = rowFor.get(config.key);
+      const row = idx === undefined ? undefined : grid.rows[idx];
+      if (idx === undefined || !row) {
+        return {
+          key: config.key,
+          displayName: config.displayName,
+          abbreviation: config.abbreviation,
+          category: config.category,
+          direction: null,
+          directionConflict: false,
+          unit: null,
+          targetLabel: null,
+          targetValue: null,
+          actualLabel: null,
+          actualValue: null,
+          achievement: null,
+          status: "none",
+          monthlyTrend: null,
+          weightInfo: null,
+        };
+      }
+      const direction = resolveDirection(row.polaritas);
+      const targetValue = lptkNumber(row.targetK[m]);
+      const actualValue = lptkNumber(row.realK[m]);
+      const achievement = score.k.get(idx) ?? null;
+      const trend = row.realK.slice(0, m + 1).map((v, i) => ({ month: LPTK_MONTH_SHORT_ID[i], value: lptkNumber(v) }));
+      return {
+        key: config.key,
+        displayName: config.displayName,
+        abbreviation: config.abbreviation,
+        category: config.category,
+        direction,
+        directionConflict: direction !== null && direction !== config.expectedDirection,
+        unit: row.unit,
+        targetLabel: lptkFormatValue(row.targetK[m]),
+        targetValue,
+        actualLabel: lptkFormatValue(row.realK[m]),
+        actualValue,
+        achievement,
+        status: deriveKpiStatus(achievement, actualValue, targetValue),
+        monthlyTrend: trend.some((p) => p.value !== null) ? trend : null,
+        weightInfo: score.weight.get(idx) ?? null,
+      };
+    });
+    const period = `${year}-${String(m + 1).padStart(2, "0")}`;
+    periods[period] = {
+      period,
+      periodLabel: `${LPTK_MONTH_NAMES_ID[m]} ${year}`,
+      kpis,
+      overall: summarize(kpis),
+      overallWeightedScore: score.total,
+      running: year === today.getFullYear() && m === today.getMonth(),
+      incomplete: lptkIncomplete(unfilled, m),
+      unfilledKpis: unfilled[m],
+    };
+  }
+  return { periods, months, defaultMonth: lptkDefaultMonth(months, year, today, (m) => lptkIncomplete(unfilled, m)) };
+}
+
 function summarize(kpis: UptKpi[]): UptOverallPerformance {
   return kpis.reduce<UptOverallPerformance>(
     (acc, kpi) => {
@@ -420,29 +523,58 @@ export async function getUptPerformance(): Promise<UptPerformanceResult> {
     ? extractWeightInfo(rawSheetResult.rows, warnings)
     : { perKpi: new Map<string, UptWeightInfo>(), overallWeightedScore: null };
 
-  const kpis = normalizeKpi(sheetResult.records, warnings, trends, weightData.perKpi);
-
-  const period = year !== null && currentMonthIndex >= 0
-    ? `${year}-${String(currentMonthIndex + 1).padStart(2, "0")}`
-    : "unknown";
-  const periodLabel = year !== null && currentMonthIndex >= 0
-    ? `${MONTH_NAMES_ID[currentMonthIndex]} ${year}`
-    : "Periode Terkini";
-
   const syncEntry = listSyncStatus().find(
     (entry) => entry.file === EXPECTED_FILE && entry.sheet === EXPECTED_SHEET,
   );
 
-  const snapshot: UptPerformanceSnapshot = {
-    period,
-    periodLabel,
-    kpis,
-    overall: summarize(kpis),
-    periodOptions: buildPeriodOptions(year, period),
-    lastUpdate: formatTime(syncEntry?.lastSync ?? null),
-    overallWeightedScore: weightData.overallWeightedScore,
-    warnings,
-  };
+  const monthly = rawSheetResult && year !== null
+    ? buildPeriods(rawSheetResult.rows, year, currentMonthIndex >= 0 ? currentMonthIndex : null)
+    : null;
+  const defaultView = monthly && monthly.defaultMonth !== null
+    ? monthly.periods[`${year}-${String(monthly.defaultMonth + 1).padStart(2, "0")}`]
+    : undefined;
+
+  let snapshot: UptPerformanceSnapshot;
+  if (monthly && defaultView) {
+    snapshot = {
+      period: defaultView.period,
+      periods: monthly.periods,
+      periodLabel: defaultView.periodLabel,
+      kpis: defaultView.kpis,
+      overall: defaultView.overall,
+      periodOptions: Object.values(monthly.periods).map((v) => ({
+        value: v.period,
+        label: v.running ? `${v.periodLabel} (berjalan)` : v.incomplete ? `${v.periodLabel} (belum lengkap)` : v.periodLabel,
+        hasData: true,
+      })),
+      lastUpdate: formatTime(syncEntry?.lastSync ?? null),
+      overallWeightedScore: defaultView.overallWeightedScore,
+      warnings,
+    };
+  } else {
+    // Monthly blocks not readable — fall back to the sheet's own O4-driven
+    // "Target s/d" / "Realisasi s/d" / "Pencapaian" columns.
+    warnings.push("MONTHLY_BLOCKS_UNAVAILABLE: blok TARGET/REALISASI KOMULATIF tidak terbaca — memakai kolom s/d (bulan O4).");
+    const kpis = normalizeKpi(sheetResult.records, warnings, trends, weightData.perKpi);
+    const period = year !== null && currentMonthIndex >= 0
+      ? `${year}-${String(currentMonthIndex + 1).padStart(2, "0")}`
+      : "unknown";
+    const periodLabel = year !== null && currentMonthIndex >= 0
+      ? `${MONTH_NAMES_ID[currentMonthIndex]} ${year}`
+      : "Periode Terkini";
+    const overall = summarize(kpis);
+    snapshot = {
+      period,
+      periods: { [period]: { period, periodLabel, kpis, overall, overallWeightedScore: weightData.overallWeightedScore, running: false, incomplete: false, unfilledKpis: 0 } },
+      periodLabel,
+      kpis,
+      overall,
+      periodOptions: buildPeriodOptions(year, period),
+      lastUpdate: formatTime(syncEntry?.lastSync ?? null),
+      overallWeightedScore: weightData.overallWeightedScore,
+      warnings,
+    };
+  }
 
   return { data: snapshot, error: null };
 }

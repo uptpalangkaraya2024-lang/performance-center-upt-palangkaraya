@@ -122,7 +122,7 @@ async function buildKinerjaUptMateri(): Promise<PresentationMateriOption> {
   }
   return {
     id: "kinerja-upt",
-    label: "Kinerja UPT (19 KPI Kontrak)",
+    label: "Kinerja UPT (24 KPI Kontrak)",
     description: "Skor bobot keseluruhan dan KPI yang belum tercapai periode berjalan.",
     group: "Kinerja",
     kind: "data",

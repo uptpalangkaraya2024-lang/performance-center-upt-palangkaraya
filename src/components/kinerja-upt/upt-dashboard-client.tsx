@@ -16,7 +16,7 @@ import { ExportExcelButton } from "@/components/dashboard/export-excel-button";
 import { ExportPdfButton } from "@/components/dashboard/export-pdf-button";
 import { PageHero } from "@/components/dashboard/page-hero";
 import { KpiPrognosisSection } from "@/components/dashboard/kpi-prognosis-section";
-import type { UptKpiCategory, UptPerformanceSnapshot } from "@/types";
+import type { UptKpi, UptKpiCategory, UptPerformanceSnapshot } from "@/types";
 import { UptCategorySection } from "./upt-category-section";
 import { UptOverallPerformanceSummary } from "./upt-overall-performance";
 import { UptTrendChart } from "./upt-trend-chart";
@@ -25,6 +25,7 @@ const CATEGORY_ORDER: UptKpiCategory[] = [
   "availability",
   "disturbance",
   "protection",
+  "maintenance-support",
   "finance",
   "asset-legal",
   "asset-maturity",
@@ -55,16 +56,20 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
 
   const selectedOption = snapshot.periodOptions.find((option) => option.value === selectedPeriod);
   const selectedLabel = selectedOption?.label ?? snapshot.periodLabel;
-  const isCurrentPeriod = selectedPeriod === snapshot.period;
+  // Every filled month is computed server-side from the sheet's monthly
+  // TARGET/REALISASI KOMULATIF blocks — switching month just swaps the view.
+  const view = snapshot.periods[selectedPeriod];
+  const hasView = view !== undefined;
+  const kpis = view?.kpis ?? snapshot.kpis;
 
   const kpisByCategory = useMemo(() => {
-    const map = new Map<UptKpiCategory, typeof snapshot.kpis>();
+    const map = new Map<UptKpiCategory, UptKpi[]>();
     for (const category of CATEGORY_ORDER) map.set(category, []);
-    for (const kpi of snapshot.kpis) {
+    for (const kpi of kpis) {
       map.get(kpi.category)?.push(kpi);
     }
     return map;
-  }, [snapshot]);
+  }, [kpis]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -73,8 +78,14 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
         description={`Kinerja s.d. ${selectedLabel.toUpperCase()}`}
         status={
           <>
-            <span className={isCurrentPeriod ? "size-1.5 rounded-full bg-success" : "size-1.5 rounded-full bg-muted-foreground"} />
-            {isCurrentPeriod ? "Data synchronized" : "Belum ada data untuk periode ini"}
+            <span className={hasView && !view.incomplete && !view.running ? "size-1.5 rounded-full bg-success" : hasView ? "size-1.5 rounded-full bg-warning" : "size-1.5 rounded-full bg-muted-foreground"} />
+            {hasView
+              ? view.running
+                ? "Bulan berjalan — realisasi bisa belum lengkap"
+                : view.incomplete
+                  ? `Realisasi bulan ini belum lengkap — ${view.unfilledKpis} KPI masih kosong/0`
+                  : "Data synchronized"
+              : "Belum ada data untuk periode ini"}
             {snapshot.lastUpdate ? ` · Last update: ${snapshot.lastUpdate}` : null}
           </>
         }
@@ -95,11 +106,11 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
             </Select>
             <ExportPdfButton />
             <ExportExcelButton
-              filename={`Kinerja-UPT-${snapshot.period}.xlsx`}
+              filename={`Kinerja-UPT-${selectedPeriod}.xlsx`}
               sheets={[
                 {
                   name: "Kinerja UPT",
-                  rows: snapshot.kpis.map((kpi) => ({
+                  rows: kpis.map((kpi) => ({
                     KPI: kpi.displayName,
                     Kategori: kpi.category,
                     Target: kpi.targetLabel ?? "",
@@ -118,7 +129,7 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
         }
       />
 
-      {!isCurrentPeriod ? (
+      {!hasView ? (
         <Card>
           <CardContent className="py-8">
             <DataUnavailable message={`No data available for this period — ${selectedLabel}.`} />
@@ -128,7 +139,7 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
         <>
           <section className="flex flex-col gap-3">
             <h2 className="text-lg font-extrabold tracking-tight">Overall Performance</h2>
-            <UptOverallPerformanceSummary overall={snapshot.overall} />
+            <UptOverallPerformanceSummary overall={view.overall} />
           </section>
 
           {CATEGORY_ORDER.map((category) => (
@@ -145,11 +156,11 @@ export function UptDashboardClient({ snapshot }: { snapshot: UptPerformanceSnaps
               <CardTitle className="text-lg font-extrabold">Kinerja UPT — Historical Trend</CardTitle>
             </CardHeader>
             <CardContent>
-              <UptTrendChart kpis={snapshot.kpis} />
+              <UptTrendChart kpis={kpis} />
             </CardContent>
           </Card>
 
-          <KpiPrognosisSection kpis={snapshot.kpis} label="UPT Palangkaraya" year={snapshot.period.slice(0, 4)} />
+          <KpiPrognosisSection kpis={kpis} label="UPT Palangkaraya" year={selectedPeriod.slice(0, 4)} />
         </>
       )}
     </div>

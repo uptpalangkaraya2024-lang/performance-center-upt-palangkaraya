@@ -51,7 +51,7 @@ export const dataSources = {
         sheets: [
           {
             name: "DRAFT BARU",
-            purpose: "UPT Palangkaraya KPI contract — 19 indicators, target/realisasi s.d. current period",
+            purpose: "UPT Palangkaraya KPI contract — 24 indicators, target/realisasi s.d. current period",
             // Rows 1-13 are the contract cover page + a group-header row for
             // the monthly-columns block (TARGET BULANAN / TARGET KOMULATIF /
             // ...) — the real column header (NO, INDIKATOR KINERJA KUNCI,

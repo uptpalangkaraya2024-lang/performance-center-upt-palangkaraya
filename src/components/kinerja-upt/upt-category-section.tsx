@@ -14,6 +14,10 @@ export const CATEGORY_META: Record<UptKpiCategory, { title: string; description:
     title: "Protection Performance",
     description: "Kinerja sistem proteksi — security, dependability, dan auto reclose.",
   },
+  "maintenance-support": {
+    title: "Optimalisasi Pendukung Pemeliharaan",
+    description: "PDKB, kesiapan fasilitas pemeliharaan, SLO, dan healthy index peralatan.",
+  },
   finance: {
     title: "Finance & Control",
     description: "Pengendalian anggaran investasi dan biaya non-allowable.",
