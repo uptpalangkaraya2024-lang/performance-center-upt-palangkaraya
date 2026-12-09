@@ -256,7 +256,9 @@ export interface AiInsight {
   module?: string;
 }
 
-export type UptKpiDirection = "HIGHER_IS_BETTER" | "LOWER_IS_BETTER";
+/** POLARITAS: Positif → HIGHER_IS_BETTER, Negatif → LOWER_IS_BETTER,
+ *  Range → RANGE (target is a band, e.g. Anggaran Investasi "95-100"). */
+export type UptKpiDirection = "HIGHER_IS_BETTER" | "LOWER_IS_BETTER" | "RANGE";
 
 export type UptKpiCategory =
   | "availability"

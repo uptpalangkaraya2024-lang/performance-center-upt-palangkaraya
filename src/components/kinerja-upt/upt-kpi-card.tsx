@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp } from "lucide-react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -37,7 +37,7 @@ export function UptKpiCard({ kpi, highlighted = false }: { kpi: UptKpi; highligh
   }
 
   const progressPct = kpi.achievement !== null ? Math.min(100, Math.max(0, Math.round(kpi.achievement))) : 0;
-  const DirectionIcon = kpi.direction === "LOWER_IS_BETTER" ? ArrowDown : ArrowUp;
+  const DirectionIcon = kpi.direction === "LOWER_IS_BETTER" ? ArrowDown : kpi.direction === "RANGE" ? ArrowRight : ArrowUp;
 
   return (
     <KpiDetailDialog kpi={kpi}>
@@ -54,7 +54,15 @@ export function UptKpiCard({ kpi, highlighted = false }: { kpi: UptKpi; highligh
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 text-base font-extrabold break-words text-foreground">{kpi.abbreviation ?? kpi.displayName}</span>
             {kpi.direction ? (
-              <span title={kpi.direction === "LOWER_IS_BETTER" ? "Lower is better" : "Higher is better"}>
+              <span
+                title={
+                  kpi.direction === "LOWER_IS_BETTER"
+                    ? "Negatif — makin kecil makin baik"
+                    : kpi.direction === "RANGE"
+                      ? "Range — target berupa rentang"
+                      : "Positif — makin besar makin baik"
+                }
+              >
                 <DirectionIcon className="size-3.5 text-muted-foreground" />
               </span>
             ) : null}

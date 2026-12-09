@@ -107,7 +107,7 @@ export interface KpiGap {
 export function computeGap(
   targetValue: number | null,
   actualValue: number | null,
-  direction: "HIGHER_IS_BETTER" | "LOWER_IS_BETTER" | null,
+  direction: "HIGHER_IS_BETTER" | "LOWER_IS_BETTER" | "RANGE" | null,
   unit: string | null,
 ): KpiGap {
   if (targetValue === null || actualValue === null) return { value: null, label: "-" };

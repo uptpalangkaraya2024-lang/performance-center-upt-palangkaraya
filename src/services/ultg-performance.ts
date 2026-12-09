@@ -69,7 +69,8 @@ function getField(row: Record<string, string>, name: string): string | null {
 function resolveDirection(polaritas: string | null): UptKpiDirection | null {
   if (polaritas === "Positif") return "HIGHER_IS_BETTER";
   if (polaritas === "Negatif") return "LOWER_IS_BETTER";
-  return null; // e.g. the "Konten" KPI, whose POLARITAS cell is blank in the source.
+  if (polaritas === "Range") return "RANGE"; // target is a band (e.g. Anggaran Investasi "95-100")
+  return null;
 }
 
 function stripLetterPrefix(text: string): string {

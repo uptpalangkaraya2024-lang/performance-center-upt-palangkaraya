@@ -41,7 +41,7 @@ export function buildKpiTrendComparison(kpis: UptKpi[]): KpiTrendComparison {
   let notComparable = 0;
   for (const k of kpis) {
     const points = (k.monthlyTrend ?? []).filter((p) => p.value !== null);
-    if (points.length < 2 || k.direction === null) {
+    if (points.length < 2 || k.direction === null || k.direction === "RANGE") {
       notComparable += 1;
       continue;
     }

@@ -57,7 +57,8 @@ function getField(row: Record<string, string>, name: string): string | null {
 function resolveDirection(polaritas: string | null): UptKpiDirection | null {
   if (polaritas === "Positif") return "HIGHER_IS_BETTER";
   if (polaritas === "Negatif") return "LOWER_IS_BETTER";
-  return null; // e.g. "Range" (Anggaran Investasi) — genuinely ambiguous, not guessed.
+  if (polaritas === "Range") return "RANGE"; // target is a band (e.g. Anggaran Investasi "95-100")
+  return null;
 }
 
 // Real KPI rows are the lettered sub-items ("a. Faktor Ketersediaan

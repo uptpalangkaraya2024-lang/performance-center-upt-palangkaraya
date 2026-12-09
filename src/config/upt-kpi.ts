@@ -85,12 +85,10 @@ export const UPT_KPI_CONFIG: UptKpiConfig[] = [
     displayName: "Security Index",
     abbreviation: "SI",
     category: "protection",
-    // Phase 3A brief lists SI as HIGHER_IS_BETTER, but the sheet's own
-    // POLARITAS column marks it "Negatif" (consistent with its unit "Kali"
-    // — a count of non-system-fault/out-of-zone events, where fewer is
-    // better, and with actual=0 < target=2 yielding a 110% achievement).
-    // Kept as documented here; see directionConflict + Phase 3A report.
-    expectedDirection: "HIGHER_IS_BETTER",
+    // "Negatif" in the sheet's POLARITAS column: unit "Kali", a count of
+    // non-system-fault + out-of-zone events — fewer is better (confirmed by
+    // the user, 2026-12). The original brief had this as higher-is-better.
+    expectedDirection: "LOWER_IS_BETTER",
     sourceLabel: "Security Index (SI)",
   },
   {
@@ -98,8 +96,8 @@ export const UPT_KPI_CONFIG: UptKpiConfig[] = [
     displayName: "Dependability Index",
     abbreviation: "DI",
     category: "protection",
-    // Same conflict as SI above — sheet says "Negatif" (count-based, lower is better).
-    expectedDirection: "HIGHER_IS_BETTER",
+    // "Negatif": count of failed protection operations — fewer is better.
+    expectedDirection: "LOWER_IS_BETTER",
     sourceLabel: "Dependability Index (DI)",
   },
   {
@@ -165,9 +163,9 @@ export const UPT_KPI_CONFIG: UptKpiConfig[] = [
     key: "ANGGARAN_INVESTASI",
     displayName: "Anggaran Investasi",
     category: "finance",
-    // Sheet's POLARITAS for this row is "Range" (target is literally "95-100"),
-    // neither Positif nor Negatif — see Business Logic Requires Confirmation.
-    expectedDirection: "HIGHER_IS_BETTER",
+    // POLARITAS "Range": the target is a band ("95-100"), scored with the
+    // sheet's own banded formula (src/lib/lptk-period.ts lptkPencapaian).
+    expectedDirection: "RANGE",
     sourceLabel: "Anggaran Investasi",
   },
   {
